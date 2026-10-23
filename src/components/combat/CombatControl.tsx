@@ -298,6 +298,7 @@ function Montagem({ campaignId }: { campaignId: number }) {
   const { colors } = useTheme();
 
   const [aberta, setAberta] = useState(false);
+  const [efeitos, setEfeitos] = useState(false);
 
   // A lista de personagens só é buscada quando a folha abre: fechada, esta
   // seção é uma linha de texto, e uma linha de texto não pede requisição.
@@ -340,24 +341,40 @@ function Montagem({ campaignId }: { campaignId: number }) {
 
   if (!aberta) {
     return (
-      <Card
-        title="Combate"
-        subtitle="Ninguém em iniciativa agora"
-        right={
-          <Button
-            label="Montar iniciativa"
-            variant="secondary"
-            size="sm"
-            icon={<Icon name="pericias" size={14} color={colors.accentInk} />}
-            onPress={() => setAberta(true)}
-          />
-        }
-      >
-        <Text variant="small" tone="muted">
-          Quando a mesa rolar, anote as iniciativas aqui: a ordem aparece neste painel e fixa no canto do
-          palco.
-        </Text>
-      </Card>
+      <View style={{ gap: spacing.md }}>
+        <Card
+          title="Combate"
+          subtitle="Ninguém em iniciativa agora"
+          right={
+            <Button
+              label="Montar iniciativa"
+              variant="secondary"
+              size="sm"
+              icon={<Icon name="pericias" size={14} color={colors.accentInk} />}
+              onPress={() => setAberta(true)}
+            />
+          }
+        >
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="small" tone="muted">
+              Quando a mesa rolar, anote as iniciativas aqui: a ordem aparece neste painel e fixa no canto do
+              palco.
+            </Text>
+            {/* Efeito em grupo não espera briga: a Bênção antes da porta, o
+                cansaço da marcha. Fechado, pelo mesmo motivo do combate. */}
+            <Button
+              label={efeitos ? 'Fechar efeitos' : 'Efeitos em grupo'}
+              variant="ghost"
+              size="sm"
+              icon={<Icon name={efeitos ? 'remover' : 'poderes'} size={14} color={colors.primaryInk} />}
+              onPress={() => setEfeitos((atual) => !atual)}
+              style={{ alignSelf: 'flex-start' }}
+            />
+          </View>
+        </Card>
+
+        {efeitos ? <CombatBuffPanel campaignId={campaignId} /> : null}
+      </View>
     );
   }
 

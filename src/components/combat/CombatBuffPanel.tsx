@@ -5,11 +5,12 @@ import { combatApi, type CombatBuffInput } from '@/api';
 import type { ReferenceCondition } from '@/api/types';
 import { Button, Card, Chip, Icon, Input, Loading, Sheet, Text } from '@/components/ui';
 import { useReference } from '@/hooks/useReference';
+import { campaignKeys, useCampaignCharacters } from '@/hooks/useCampaigns';
 import { combatKeys, useCombat } from '@/hooks/useCombat';
 import { radius, spacing, useTheme } from '@/theme';
 import { contemTermo, normalizar } from '@/utils/texto';
 
-type TargetGroup = 'players' | 'enemies';
+type TargetGroup = 'players' | 'enemies' | 'chosen';
 
 type ModifierKey = 'attack' | 'damage' | 'defense' | 'fortitude' | 'reflex' | 'will' | 'skills' | 'initiative';
 
@@ -29,14 +30,25 @@ const MODIFIER_LABELS: Record<ModifierKey, string> = {
  *
  * O mestre pode aplicar em "Jogadores" ou "Inimigos" de uma vez.
  * Suporta condições do livro ou efeitos customizados com modificadores.
+ *
+ * Fora de combate não há ordem nem inimigos: os alvos são as fichas da
+ * campanha, todas ou só as que o mestre tocar — a Bênção antes de abrir a
+ * porta raramente pega o grupo inteiro.
  */
 export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const combat = useCombat(campaignId);
   const reference = useReference();
+  const emCombate = combat.data?.active ?? false;
+  const personagens = useCampaignCharacters(emCombate ? null : campaignId);
 
-  const [target, setTarget] = useState<TargetGroup>('players');
+  const [escolha, setTarget] = useState<TargetGroup>('players');
+  // O combate pode começar ou acabar com o painel aberto: cada lado só tem
+  // os seus alvos, e o que sobrou do outro volta a ser o grupo todo.
+  const target: TargetGroup =
+    escolha === (emCombate ? 'chosen' : 'enemies') ? 'players' : escolha;
+  const [escolhidos, setEscolhidos] = useState<number[]>([]);
   const [mode, setMode] = useState<'condition' | 'custom'>('custom');
   const [conditionSheetOpen, setConditionSheetOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -71,12 +83,13 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
       // O efeito agora também entra na ordem do combate, que é o que a fila,
       // a ficha do NPC e o mapa mostram.
       queryClient.invalidateQueries({ queryKey: combatKeys.state(campaignId) });
+      queryClient.invalidateQueries({ queryKey: campaignKeys.dashboard(campaignId) });
     },
   });
 
   const handleApply = () => {
     const input: CombatBuffInput = {
-      targets: target,
+      targets: target === 'chosen' ? escolhidos : target,
       duration_note: durationNote || undefined,
     };
 
@@ -101,15 +114,27 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
     applyBuff.mutate(input);
   };
 
+  const temAlvo = target !== 'chosen' || escolhidos.length > 0;
   const canApply =
-    mode === 'condition' ? selectedCondition !== null : customName.trim() !== '';
+    temAlvo && (mode === 'condition' ? selectedCondition !== null : customName.trim() !== '');
 
-  const playerCount = combat.data?.entries.filter((e) => !e.is_npc).length ?? 0;
+  const fichas = personagens.data ?? [];
+  const playerCount = emCombate
+    ? combat.data?.entries.filter((e) => !e.is_npc).length ?? 0
+    : fichas.length;
   const enemyCount = combat.data?.entries.filter((e) => e.is_npc).length ?? 0;
 
-  if (!combat.data?.active) {
+  const alternarEscolhido = (id: number) =>
+    setEscolhidos((atual) => (atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id]));
+
+  if (!combat.data) {
     return null;
   }
+
+  const rotuloAplicar =
+    target === 'chosen'
+      ? `Aplicar em ${escolhidos.length} personage${escolhidos.length === 1 ? 'm' : 'ns'}`
+      : `Aplicar em ${target === 'players' ? (emCombate ? 'jogadores' : 'todos') : 'inimigos'}`;
 
   return (
     <Card title="Aplicar Efeito" subtitle="Buff ou debuff em grupo">
@@ -119,20 +144,54 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
           <Text variant="caption" tone="secondary" uppercase>
             Alvo
           </Text>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <TargetButton
-              label={`Jogadores (${playerCount})`}
-              selected={target === 'players'}
-              onPress={() => setTarget('players')}
-              disabled={playerCount === 0}
-            />
-            <TargetButton
-              label={`Inimigos (${enemyCount})`}
-              selected={target === 'enemies'}
-              onPress={() => setTarget('enemies')}
-              disabled={enemyCount === 0}
-            />
-          </View>
+          {emCombate ? (
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <TargetButton
+                label={`Jogadores (${playerCount})`}
+                selected={target === 'players'}
+                onPress={() => setTarget('players')}
+                disabled={playerCount === 0}
+              />
+              <TargetButton
+                label={`Inimigos (${enemyCount})`}
+                selected={target === 'enemies'}
+                onPress={() => setTarget('enemies')}
+                disabled={enemyCount === 0}
+              />
+            </View>
+          ) : personagens.isLoading ? (
+            <Loading inline label="Carregando personagens…" />
+          ) : (
+            <>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <TargetButton
+                  label={`Todos (${playerCount})`}
+                  selected={target === 'players'}
+                  onPress={() => setTarget('players')}
+                  disabled={playerCount === 0}
+                />
+                <TargetButton
+                  label="Escolher"
+                  selected={target === 'chosen'}
+                  onPress={() => setTarget('chosen')}
+                  disabled={playerCount === 0}
+                />
+              </View>
+              {target === 'chosen' ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                  {fichas.map((ficha) => (
+                    <Chip
+                      key={ficha.id}
+                      label={ficha.name}
+                      tone="gold"
+                      selected={escolhidos.includes(ficha.id)}
+                      onPress={() => alternarEscolhido(ficha.id)}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </>
+          )}
         </View>
 
         {/* Seletor de modo */}
@@ -241,7 +300,7 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
 
         {/* Botão de aplicar */}
         <Button
-          label={`Aplicar em ${target === 'players' ? 'jogadores' : 'inimigos'}`}
+          label={rotuloAplicar}
           disabled={!canApply}
           loading={applyBuff.isPending}
           onPress={handleApply}
