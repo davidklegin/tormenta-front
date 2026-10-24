@@ -16,6 +16,9 @@ export type VitalTrackerProps = {
   editable?: boolean;
   onChange?: (delta: number) => void;
   onSetValue?: (value: number) => void;
+  /** Ajuste dos pontos temporários; sem ele, o bloco de temporários não aparece. */
+  onChangeTemp?: (delta: number) => void;
+  onSetTemp?: (value: number) => void;
   footnote?: string;
 };
 
@@ -28,7 +31,10 @@ export type VitalTrackerProps = {
  * pagar o preço da tela cheia de botões.
  *
  * Pontos temporários aparecem separados porque, pelas regras (p. 106), são
- * gastos primeiro e podem passar do total.
+ * gastos primeiro e podem passar do total. Também se ajustam separados, e
+ * dentro de "Mais": quem ganha 9 PV temporários de uma bênção faz isso uma vez
+ * por cena, enquanto o −1 do dano é tocado o tempo todo — misturar os dois na
+ * fileira principal custaria o acerto do botão que mais importa.
  */
 export function VitalTracker({
   label,
@@ -41,6 +47,8 @@ export function VitalTracker({
   editable = true,
   onChange,
   onSetValue,
+  onChangeTemp,
+  onSetTemp,
   footnote,
 }: VitalTrackerProps) {
   const { colors } = useTheme();
@@ -143,7 +151,51 @@ export function VitalTracker({
                 ))}
               </View>
 
-              {onSetValue ? <LinhaValorExato max={max} onSubmit={onSetValue} /> : null}
+              {onSetValue ? (
+                <LinhaValorExato
+                  placeholder={`Definir valor exato (total: ${max})`}
+                  rotuloAcessivel="Definir valor exato"
+                  onSubmit={onSetValue}
+                />
+              ) : null}
+
+              {onChangeTemp ? (
+                <View
+                  style={{
+                    gap: spacing.sm,
+                    borderTopWidth: stroke.hairline,
+                    borderTopColor: colors.border,
+                    paddingTop: spacing.space3,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <Text variant="caption" tone="secondary" uppercase style={{ flex: 1 }}>
+                      Pontos temporários
+                    </Text>
+                    <Text variant="smallStrong" style={{ color: temp > 0 ? preenchimento : colors.textSubtle }}>
+                      {temp > 0 ? `+${temp}` : '—'}
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+                    <BotaoPasso rotulo="−1" tom="danger" compacto onPress={() => onChangeTemp(-1)} />
+                    <BotaoPasso rotulo="+1" tom="success" compacto onPress={() => onChangeTemp(1)} />
+                    {/* Temporário não se "gasta" fora de combate: quando a cena
+                        acaba, o que a mesa quer é zerar de uma vez. */}
+                    {onSetTemp ? (
+                      <BotaoPasso rotulo="Zerar" tom="neutro" compacto onPress={() => onSetTemp(0)} />
+                    ) : null}
+                  </View>
+
+                  {onSetTemp ? (
+                    <LinhaValorExato
+                      placeholder="Definir pontos temporários"
+                      rotuloAcessivel="Definir pontos temporários"
+                      onSubmit={onSetTemp}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </>
@@ -197,7 +249,15 @@ function BotaoPasso({
 }
 
 /** Campo para o valor exato — usado quando o mestre dita um número. */
-function LinhaValorExato({ max, onSubmit }: { max: number; onSubmit: (value: number) => void }) {
+function LinhaValorExato({
+  placeholder,
+  rotuloAcessivel,
+  onSubmit,
+}: {
+  placeholder: string;
+  rotuloAcessivel: string;
+  onSubmit: (value: number) => void;
+}) {
   const { colors } = useTheme();
   const [texto, setTexto] = useState('');
 
@@ -227,10 +287,10 @@ function LinhaValorExato({ max, onSubmit }: { max: number; onSubmit: (value: num
           onChangeText={setTexto}
           onSubmitEditing={enviar}
           keyboardType="numbers-and-punctuation"
-          placeholder={`Definir valor exato (total: ${max})`}
+          placeholder={placeholder}
           placeholderTextColor={colors.textSubtle}
           returnKeyType="done"
-          accessibilityLabel="Definir valor exato"
+          accessibilityLabel={rotuloAcessivel}
           style={{ color: colors.text, fontSize: 14, outlineStyle: 'none' } as never}
         />
       </View>
