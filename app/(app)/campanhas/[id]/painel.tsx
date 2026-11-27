@@ -84,7 +84,7 @@ export default function MasterScreen() {
   // 1 e 2 trocam de aba no teclado do notebook. Ignora quem está digitando:
   // o "1" da iniciativa não pode mudar a tela no meio do formulário.
   useEffect(() => {
-    if (Platform.OS !== 'web' || !isPlatformMaster) return;
+    if (Platform.OS !== 'web') return;
 
     const aoTeclar = (evento: KeyboardEvent) => {
       const alvo = evento.target as HTMLElement | null;
