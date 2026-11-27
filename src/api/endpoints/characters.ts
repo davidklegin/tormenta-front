@@ -288,6 +288,12 @@ export const charactersApi = {
     }).then((r) => r.data),
   removeCondition: (id: number, conditionId: number) =>
     apiRequest<{ message: string }>(`/characters/${id}/conditions/${conditionId}`, { method: 'DELETE' }),
+  /**
+   * Remove uma linha de condição pelo id dela — o caminho do efeito
+   * inventado na mesa, que não tem condição do catálogo para endereçar.
+   */
+  removeConditionEntry: (id: number, entryId: number) =>
+    apiRequest<{ message: string }>(`/characters/${id}/conditions/entry/${entryId}`, { method: 'DELETE' }),
   clearConditions: (id: number) =>
     apiRequest<{ message: string }>(`/characters/${id}/conditions/clear`, { method: 'POST' }),
 

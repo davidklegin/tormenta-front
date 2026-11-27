@@ -3,6 +3,7 @@ import { Platform, Pressable, RefreshControl, View, useWindowDimensions } from '
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, ErrorState, Icon, Loading, Screen, SegmentedControl, Text, type IconName } from '@/components/ui';
 import { PageHeader } from '@/components/layout';
+import { ConditionsControlPanel } from '@/components/campaign/ConditionsControlPanel';
 import { MasterDashboardPanel } from '@/components/campaign/MasterDashboardPanel';
 import { RealtimeIndicator } from '@/components/campaign/RealtimeIndicator';
 import { StageControl, abrirPalco } from '@/components/stage';
@@ -12,7 +13,7 @@ import { useCampaignChannel } from '@/realtime/useCampaignChannel';
 import { useAuthStore } from '@/store/auth';
 import { radius, spacing, stroke, useTheme } from '@/theme';
 
-type Aba = 'painel' | 'mesa';
+type Aba = 'painel' | 'condicoes' | 'mesa';
 
 /**
  * A partir desta largura a tela vira o "escudo do mestre": altura fixa, sem
@@ -29,6 +30,7 @@ const LARGURA_DO_ESCUDO = 1000;
 const ABAS: { value: Aba; titulo: string; dica: string; icone: IconName; tecla: string }[] = [
   { value: 'painel', titulo: 'Painel da mesa', dica: 'Jogadores, PV e combate', icone: 'jogadores', tecla: '1' },
   { value: 'mesa', titulo: 'Mesa de controle', dica: 'O que vai para a TV', icone: 'palco', tecla: '2' },
+  { value: 'condicoes', titulo: 'Condições', dica: 'Efeitos e temporários da mesa', icone: 'condicao', tecla: '3' },
 ];
 
 /**
@@ -40,9 +42,16 @@ const ABAS: { value: Aba; titulo: string; dica: string; icone: IconName; tecla: 
  * notebook, e o que está no ar aparece na barra nas duas — sem ele, o mestre
  * trocava de aba só para conferir se a TV ainda mostrava o mapa.
  *
- * `?aba=mesa` abre direto na mesa de controle, para os atalhos que vêm da tela
- * da campanha caírem no lugar certo. `?aba=combate` é o endereço antigo da aba
- * de iniciativa e cai no painel, que é onde ela passou a morar.
+ * A terceira aba, Condições, é o painel pelo avesso: lá os números são
+ * mostrados, aqui eles têm botões. Ficou separada porque é a tela do "entre
+ * as cenas" — aplicar bênção, limpar o que a cena deixou, distribuir
+ * temporários —, e enchê-la de controles atrapalharia a leitura de relance
+ * que o painel precisa ter no meio do combate.
+ *
+ * `?aba=mesa` abre direto na mesa de controle e `?aba=condicoes` na de
+ * efeitos, para os atalhos que vêm da tela da campanha caírem no lugar certo.
+ * `?aba=combate` é o endereço antigo da aba de iniciativa e cai no painel, que
+ * é onde ela passou a morar.
  */
 export default function MasterScreen() {
   const { colors } = useTheme();
@@ -54,10 +63,19 @@ export default function MasterScreen() {
 
   const isPlatformMaster = useAuthStore((estado) => estado.user?.is_master ?? false);
 
-  const abaPedida: Aba = params.aba === 'mesa' ? 'mesa' : 'painel';
-  const [aba, setAba] = useState<Aba>(isPlatformMaster ? abaPedida : 'painel');
-
   const dashboard = useMasterDashboard(campaignId);
+
+  // Mexer em ficha alheia é do MASTER da plataforma ou do mestre de uma mesa
+  // que ligou "mestre altera PV dos jogadores" — a mesma regra da
+  // CharacterPolicy::updateVitals, que é quem vai barrar de verdade.
+  const podeEditarFichas =
+    isPlatformMaster || (dashboard.data?.campaign.master_can_edit_vitals ?? false);
+
+  const abaPedida: Aba =
+    params.aba === 'mesa' ? 'mesa' : params.aba === 'condicoes' ? 'condicoes' : 'painel';
+  const [aba, setAba] = useState<Aba>(
+    abaPedida === 'mesa' && !isPlatformMaster ? 'painel' : abaPedida
+  );
 
   // Assina o canal privado da campanha: daqui em diante as mudanças de PV, PM,
   // condições e do palco chegam sozinhas, valha qual aba estiver aberta.
@@ -75,7 +93,8 @@ export default function MasterScreen() {
       if (digitando || evento.ctrlKey || evento.metaKey || evento.altKey) return;
 
       if (evento.key === '1') setAba('painel');
-      if (evento.key === '2') setAba('mesa');
+      if (evento.key === '2' && isPlatformMaster) setAba('mesa');
+      if (evento.key === '3') setAba('condicoes');
     };
 
     window.addEventListener('keydown', aoTeclar);
@@ -99,9 +118,15 @@ export default function MasterScreen() {
     );
   }
 
+  // A aba de efeitos aparece para quem lê o painel: sem permissão ela abre
+  // em modo de leitura e explica como ligar a edição.
+  const abas = ABAS.filter((item) => item.value !== 'mesa' || isPlatformMaster);
+
   const conteudo =
     aba === 'mesa' && isPlatformMaster ? (
       <StageControl campaignId={campaignId} escudo={escudo} />
+    ) : aba === 'condicoes' ? (
+      <ConditionsControlPanel campaignId={campaignId} dashboard={dashboard.data} editavel={podeEditarFichas} />
     ) : (
       <MasterDashboardPanel campaignId={campaignId} dashboard={dashboard.data} escudo={escudo} />
     );
@@ -112,6 +137,7 @@ export default function MasterScreen() {
         <BarraDoEscudo
           campaignId={campaignId}
           nomeDaCampanha={dashboard.data?.campaign.name}
+          abas={abas}
           aba={aba}
           onAba={setAba}
           comAbas={isPlatformMaster}
@@ -159,13 +185,14 @@ export default function MasterScreen() {
         }
       />
 
-      {/* As abas só existem para quem tem as duas: o mestre de mesa comum vê o
-          painel e mais nada, e um controle de uma opção só seria enfeite. */}
-      {isPlatformMaster ? (
+      {/* As abas só aparecem para quem tem mais de uma: o mestre de mesa comum
+          sem permissão vê o painel e mais nada, e um controle de uma opção só
+          seria enfeite. */}
+      {abas.length > 1 ? (
         <SegmentedControl
           value={aba}
           onChange={(valor) => setAba(valor as Aba)}
-          segments={ABAS.map((item) => ({ value: item.value, label: item.titulo }))}
+          segments={abas.map((item) => ({ value: item.value, label: item.titulo }))}
         />
       ) : null}
 
@@ -183,12 +210,14 @@ export default function MasterScreen() {
 function BarraDoEscudo({
   campaignId,
   nomeDaCampanha,
+  abas,
   aba,
   onAba,
   comAbas,
 }: {
   campaignId: number;
   nomeDaCampanha?: string;
+  abas: typeof ABAS;
   aba: Aba;
   onAba: (aba: Aba) => void;
   comAbas: boolean;
@@ -233,7 +262,7 @@ function BarraDoEscudo({
         </Text>
       </View>
 
-      {comAbas ? (
+      {abas.length > 1 ? (
         <View
           accessibilityRole="tablist"
           style={{
@@ -245,7 +274,7 @@ function BarraDoEscudo({
             padding: spacing.xxs,
           }}
         >
-          {ABAS.map((item) => {
+          {abas.map((item) => {
             const ativa = item.value === aba;
             return (
               <Pressable
