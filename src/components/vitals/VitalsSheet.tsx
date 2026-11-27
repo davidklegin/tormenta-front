@@ -55,6 +55,12 @@ export function VitalsSheet({
   const definir = (campo: 'current_hp' | 'current_mp') => (valor: number) =>
     vitals.mutate({ absolutes: { [campo]: valor } });
 
+  const ajustarTemp = (campo: 'temp_hp' | 'temp_mp') => (delta: number) =>
+    vitals.mutate({ deltas: { [campo]: delta } });
+
+  const definirTemp = (campo: 'temp_hp' | 'temp_mp') => (valor: number) =>
+    vitals.mutate({ absolutes: { [campo]: valor } });
+
   const abrirFicha = () => {
     onClose();
     router.push(`/(app)/personagens/${characterId}`);
@@ -117,6 +123,8 @@ export function VitalsSheet({
             editable={podeAlterar}
             onChange={ajustar('current_hp')}
             onSetValue={definir('current_hp')}
+            onChangeTemp={ajustarTemp('temp_hp')}
+            onSetTemp={definirTemp('temp_hp')}
             footnote={
               personagem.hp.is_dead
                 ? 'Morto.'
@@ -137,6 +145,8 @@ export function VitalsSheet({
             editable={podeAlterar}
             onChange={ajustar('current_mp')}
             onSetValue={definir('current_mp')}
+            onChangeTemp={ajustarTemp('temp_mp')}
+            onSetTemp={definirTemp('temp_mp')}
           />
 
           {podeAlterar ? null : (

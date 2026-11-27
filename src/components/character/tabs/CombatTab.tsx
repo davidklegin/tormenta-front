@@ -44,6 +44,14 @@ export function CombatContent({ characterId, character }: { characterId: number;
   const definir = (campo: 'current_hp' | 'current_mp') => (valor: number) =>
     vitals.mutate({ absolutes: { [campo]: valor } });
 
+  // Temporários andam por fora do PV atual: entram por bênção, poção ou efeito
+  // de cena, são gastos primeiro e somem no descanso (p. 106).
+  const ajustarTemp = (campo: 'temp_hp' | 'temp_mp') => (delta: number) =>
+    vitals.mutate({ deltas: { [campo]: delta } });
+
+  const definirTemp = (campo: 'temp_hp' | 'temp_mp') => (valor: number) =>
+    vitals.mutate({ absolutes: { [campo]: valor } });
+
   const pvAcimaDoMaximo = character.hp.current > character.hp.max;
 
   return (
@@ -62,6 +70,8 @@ export function CombatContent({ characterId, character }: { characterId: number;
             editable={podeAlterar}
             onChange={ajustar('current_hp')}
             onSetValue={definir('current_hp')}
+            onChangeTemp={ajustarTemp('temp_hp')}
+            onSetTemp={definirTemp('temp_hp')}
             footnote={
               character.hp.is_dead
                 ? 'Morto.'
@@ -84,6 +94,8 @@ export function CombatContent({ characterId, character }: { characterId: number;
             editable={podeAlterar}
             onChange={ajustar('current_mp')}
             onSetValue={definir('current_mp')}
+            onChangeTemp={ajustarTemp('temp_mp')}
+            onSetTemp={definirTemp('temp_mp')}
             footnote={notaDoAtributoChave(character)}
           />
         </View>
