@@ -6,6 +6,7 @@ import type { CatalogSpell, CatalogSpellDetail } from '@/api/types';
 import { Button, Chip, DetailRow, Icon, Input, Loading, SegmentedControl, Sheet, Text } from '@/components/ui';
 import { useSpellCatalog, useSpellCatalogFilters } from '@/hooks/useSpellCatalog';
 import { radius, spacing, tones, useTheme } from '@/theme';
+import { NivelAdquiridoSelect } from './NivelAdquirido';
 
 /**
  * Grimório: escolher magias prontas da biblioteca em vez de digitar a ficha.
@@ -22,12 +23,15 @@ export function SpellCatalogSheet({
   visible,
   onClose,
   characterId,
+  characterLevel,
   knownSpellIds,
   onImported,
 }: {
   visible: boolean;
   onClose: () => void;
   characterId: number;
+  /** Nível atual: é o padrão de "em que nível aprendeu". */
+  characterLevel: number;
   /** ids da biblioteca que o personagem já conhece. */
   knownSpellIds: number[];
   onImported: (added: number) => void;
@@ -39,6 +43,7 @@ export function SpellCatalogSheet({
   const [busca, setBusca] = useState('');
   const [circulo, setCirculo] = useState<string>('todos');
   const [selecionadas, setSelecionadas] = useState<number[]>([]);
+  const [nivel, setNivel] = useState<number | null>(characterLevel);
   const [aberta, setAberta] = useState<number | null>(null);
 
   const catalogo = useSpellCatalog({
@@ -49,7 +54,7 @@ export function SpellCatalogSheet({
   const conhecidas = useMemo(() => new Set(knownSpellIds), [knownSpellIds]);
 
   const importar = useMutation({
-    mutationFn: () => charactersApi.importSpells(characterId, selecionadas),
+    mutationFn: () => charactersApi.importSpells(characterId, selecionadas, nivel),
     onSuccess: (resultado) => {
       void queryClient.invalidateQueries({ queryKey: ['character', characterId] });
       setSelecionadas([]);
@@ -90,6 +95,14 @@ export function SpellCatalogSheet({
       }
     >
       <Input placeholder="Buscar magia…" value={busca} onChangeText={setBusca} autoCorrect={false} />
+
+      <NivelAdquiridoSelect
+        label="Em que nível aprendeu?"
+        value={nivel}
+        onChange={setNivel}
+        nivelAtual={characterLevel}
+        hint="Vale para todas as magias marcadas. Acima do nível atual, ficam como planejadas."
+      />
 
       <SegmentedControl
         scrollable

@@ -17,6 +17,7 @@ import {
   Toast,
 } from '@/components/ui';
 import { SpellCatalogSheet } from '../SpellCatalogSheet';
+import { NivelAdquiridoSelect, nivelEhPlanejado, rotuloDoNivel } from '../NivelAdquirido';
 import { ShowcaseButton } from '@/components/showcase';
 import { useReference } from '@/hooks/useReference';
 import { SPELL_CIRCLE_COST, signed } from '@/rules';
@@ -211,6 +212,13 @@ export function SpellsContent({ characterId, character }: { characterId: number;
                   <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
                     {spell.name}
                   </Text>
+                  {spell.level_acquired ? (
+                    <Chip
+                      label={rotuloDoNivel(spell.level_acquired, character.level) ?? ''}
+                      compact
+                      tone={nivelEhPlanejado(spell.level_acquired, character.level) ? 'gold' : 'neutral'}
+                    />
+                  ) : null}
                   <Chip label={`${spell.mp_cost} PM`} compact tone="arcane" />
                 </View>
                 <Text variant="caption" tone="muted" numberOfLines={1}>
@@ -242,6 +250,7 @@ export function SpellsContent({ characterId, character }: { characterId: number;
               <DetailRow label="Duração" value={detail.duration} />
               <DetailRow label="Resistência" value={detail.resistance} />
               <DetailRow label="Custo" value={`${detail.mp_cost} PM`} />
+              <DetailRow label="Aprendida" value={rotuloDoNivel(detail.level_acquired, character.level)} />
             </View>
 
             {detail.description ? (
@@ -310,6 +319,7 @@ export function SpellsContent({ characterId, character }: { characterId: number;
         visible={formOpen}
         onClose={() => setFormOpen(false)}
         characterId={characterId}
+        characterLevel={character.level}
         spell={editing}
         onSaved={invalidate}
       />
@@ -318,6 +328,7 @@ export function SpellsContent({ characterId, character }: { characterId: number;
         visible={catalogOpen}
         onClose={() => setCatalogOpen(false)}
         characterId={characterId}
+        characterLevel={character.level}
         knownSpellIds={knownSpellIds}
         onImported={(added) =>
           setAviso(added === 1 ? 'Magia adicionada à ficha.' : `${added} magias adicionadas à ficha.`)
@@ -333,12 +344,14 @@ function SpellForm({
   visible,
   onClose,
   characterId,
+  characterLevel,
   spell,
   onSaved,
 }: {
   visible: boolean;
   onClose: () => void;
   characterId: number;
+  characterLevel: number;
   spell: CharacterSpell | null;
   onSaved: () => void;
 }) {
@@ -354,11 +367,13 @@ function SpellForm({
   const [duration, setDuration] = useState(spell?.duration ?? '');
   const [resistance, setResistance] = useState(spell?.resistance ?? '');
   const [description, setDescription] = useState(spell?.description ?? '');
+  const [nivel, setNivel] = useState<number | null>(spell ? spell.level_acquired : characterLevel);
 
   const save = useMutation({
     mutationFn: () => {
       const payload = {
         name: name.trim(),
+        level_acquired: nivel,
         tradition,
         circle,
         school: school ?? undefined,
@@ -472,6 +487,12 @@ function SpellForm({
         />
       </View>
 
+      <NivelAdquiridoSelect
+        label="Em que nível aprendeu?"
+        value={nivel}
+        onChange={setNivel}
+        nivelAtual={characterLevel}
+      />
       <Input label="Descrição" value={description} onChangeText={setDescription} multiline />
     </Sheet>
   );

@@ -299,6 +299,8 @@ export type CharacterPower = {
   id: number;
   power_id: number | null;
   name: string;
+  /** Nível em que pegou ou vai pegar (acima do atual = planejado); nulo se não informado. */
+  level_acquired: number | null;
   type: 'classe' | 'geral' | 'racial' | 'origem' | 'concedido' | 'tormenta' | 'outro';
   type_label: string;
   source: string | null;
@@ -471,6 +473,8 @@ export type CharacterSpell = {
   id: number;
   spell_id: number | null;
   name: string;
+  /** Nível em que aprendeu ou vai aprender (acima do atual = planejado); nulo se não informado. */
+  level_acquired: number | null;
   tradition: SpellTradition;
   circle: number;
   school: string | null;
@@ -1016,6 +1020,7 @@ export type ReferenceData = {
   spell_schools: { value: string; label: string; abbreviation: string }[];
   spell_circle_costs: Record<string, number>;
   xp_table: Record<string, number>;
+  map_props?: MapProp[];
   skills: ReferenceSkill[];
   conditions: ReferenceCondition[];
   races: ReferenceRace[];
@@ -1090,11 +1095,27 @@ export type CampaignSession = {
  * nada, que aquela vez é do jogador que está olhando a tela.
  */
 /** Condição aplicada a um participante do combate. */
+export type CombatModifierKey =
+  | 'attack'
+  | 'damage'
+  | 'defense'
+  | 'fortitude'
+  | 'reflex'
+  | 'will'
+  | 'skills'
+  | 'initiative';
+
 export type CombatCondition = {
   id: string;
   key: string;
   /** Só nos efeitos inventados no painel de efeitos em grupo, que não têm verbete no catálogo. */
   name?: string | null;
+  /** Efeito inventado: o que ele faz, para quem não tem ficha onde ler. */
+  description?: string | null;
+  /** Números do efeito em grupo (attack, damage, defense, fortitude, reflex, will, skills, initiative). */
+  mods?: Partial<Record<CombatModifierKey, number>> | null;
+  /** Veio do painel de efeitos em grupo: também mora nas fichas dos alvos. */
+  group?: boolean;
   duration: number | null;
   applied_at_round: number;
   applied_by_entry_id: string | null;
@@ -1296,7 +1317,27 @@ export type ShowcaseEvent = ShowcaseContent & {
  * quando existir um catálogo de criaturas da plataforma; `generic` é o
  * marcador sem ficha: um barril, uma armadilha, o corpo caído.
  */
-export type TokenEntityType = 'player_character' | 'stage_item' | 'creature' | 'generic';
+export type TokenEntityType = 'player_character' | 'stage_item' | 'creature' | 'generic' | 'prop';
+
+/** Objeto de cenário pronto (baú, porta, fogueira…) — `/reference/bootstrap`. */
+export type MapProp = {
+  key: string;
+  name: string;
+  group: string;
+  size: number;
+  image_url: string;
+};
+
+/** Um efeito ativo numa peça do tabuleiro, como o pop-up da peça o mostra. */
+export type TokenEffect = {
+  id: string;
+  name: string;
+  description?: string | null;
+  is_buff?: boolean;
+  mods?: Partial<Record<CombatModifierKey, number>> | null;
+  /** "1 dia", "3 rodadas"… — texto livre. */
+  duration?: string | null;
+};
 
 export type BattleMapToken = {
   id: number;
@@ -1307,6 +1348,8 @@ export type BattleMapToken = {
   name: string;
   image_url: string | null;
   conditions: string[];
+  /** Efeitos ativos da ficha (só personagem); os da criatura vêm da ordem do combate. */
+  effects?: TokenEffect[];
   visible: boolean;
   /**
    * Metros andados com uma ação de movimento — o que a leitura do arrasto

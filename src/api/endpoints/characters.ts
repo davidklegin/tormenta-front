@@ -223,10 +223,10 @@ export const charactersApi = {
    * Adiciona de uma vez os poderes marcados na biblioteca. O backend ignora os
    * que o personagem já tem e devolve quantos entraram e quantos pulou.
    */
-  importPowers: (id: number, powerIds: number[]) =>
+  importPowers: (id: number, powerIds: number[], levelAcquired: number | null = null) =>
     apiRequest<{ data: CharacterPower[]; added: number; skipped: number }>(
       `/characters/${id}/powers/import`,
-      { method: 'POST', body: { power_ids: powerIds } }
+      { method: 'POST', body: { power_ids: powerIds, level_acquired: levelAcquired } }
     ),
 
   // --- magias ---
@@ -251,10 +251,10 @@ export const charactersApi = {
    * Adiciona de uma vez as magias marcadas na biblioteca. O backend ignora as
    * que o personagem já conhece e devolve quantas entraram e quantas pulou.
    */
-  importSpells: (id: number, spellIds: number[]) =>
+  importSpells: (id: number, spellIds: number[], levelAcquired: number | null = null) =>
     apiRequest<{ data: CharacterSpell[]; added: number; skipped: number }>(
       `/characters/${id}/spells/import`,
-      { method: 'POST', body: { spell_ids: spellIds } }
+      { method: 'POST', body: { spell_ids: spellIds, level_acquired: levelAcquired } }
     ),
 
   // --- habilidades de classe ---

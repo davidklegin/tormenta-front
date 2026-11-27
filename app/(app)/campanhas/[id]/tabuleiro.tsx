@@ -29,7 +29,9 @@ import { useStageItems } from '@/hooks/useStage';
 import { useCampaignChannel } from '@/realtime/useCampaignChannel';
 import { spacing, useResponsive, useTheme } from '@/theme';
 import { ApiError } from '@/api';
-import type { CombatCondition, CombatEntry } from '@/api/types';
+import type { CombatCondition, CombatEntry, TokenEffect } from '@/api/types';
+import { efeitosDaPeca } from '@/components/battlemap/efeitos';
+import { resumirModificadores } from '@/components/combat/CombatBuffPanel';
 
 /**
  * O tabuleiro da mesa.
@@ -170,6 +172,27 @@ export default function TabuleiroScreen() {
     [mapa?.tokens, selecionado]
   );
 
+  /** Efeitos ativos de cada peça: ficha, ordem do combate e marcadores. */
+  const efeitosDasPecas = useMemo(() => {
+    const porPeca: Record<number, TokenEffect[]> = {};
+    const entradas = ordem?.active ? ordem.entries : null;
+    const catalogo = referencia.data?.conditions ?? [];
+
+    for (const token of mapa?.tokens ?? []) {
+      const lista = efeitosDaPeca(token, entradas, catalogo);
+      if (lista.length > 0) porPeca[token.id] = lista;
+    }
+
+    return porPeca;
+  }, [mapa?.tokens, ordem, referencia.data?.conditions]);
+
+  // O pop-up abre ao tocar na peça; o X o fecha sem tirar a seleção.
+  const [efeitosFechados, setEfeitosFechados] = useState<number | null>(null);
+  const efeitosDoSelecionado =
+    tokenSelecionado && efeitosFechados !== tokenSelecionado.id
+      ? (efeitosDasPecas[tokenSelecionado.id] ?? null)
+      : null;
+
   /** A linha da iniciativa da peça que está selecionada no mapa, se houver. */
   const entradaDoToken = useMemo(() => {
     if (!tokenSelecionado || !ordem?.active) return null;
@@ -193,6 +216,7 @@ export default function TabuleiroScreen() {
   const aoSelecionarToken = useCallback(
     (tokenId: number | null) => {
       setSelecionado(tokenId);
+      setEfeitosFechados(null);
 
       if (ehMestre || tokenId === null) return;
 
@@ -531,9 +555,70 @@ export default function TabuleiroScreen() {
               onMarcarArea={aoMarcarArea}
               onRemoverArea={(efeitoId) => controles.removerArea.mutate(efeitoId)}
               pedidoDeCentralizar={pedidoDeCentralizar}
+              efeitosDasPecas={efeitosDasPecas}
             />
           ) : (
             <Cortina ehMestre={ehMestre} onAbrirPainel={() => setPainelAberto(true)} />
+          )}
+
+          {/* O que pesa sobre a peça tocada: um cartão ao lado, sobre o mapa. */}
+          {tokenSelecionado && efeitosDoSelecionado && (
+            <View
+              style={{
+                position: 'absolute',
+                top: spacing.sm,
+                right: spacing.sm,
+                width: 260,
+                maxWidth: '80%',
+                maxHeight: '70%',
+                padding: spacing.sm,
+                gap: spacing.xs,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                zIndex: 50,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+                  {tokenSelecionado.name}
+                </Text>
+                <Pressable
+                  onPress={() => setEfeitosFechados(tokenSelecionado.id)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar efeitos ativos"
+                >
+                  <Text tone="muted">✕</Text>
+                </Pressable>
+              </View>
+              <Text variant="caption" tone="secondary" uppercase>
+                {efeitosDoSelecionado.length === 1
+                  ? 'Efeito ativo'
+                  : `${efeitosDoSelecionado.length} efeitos ativos`}
+              </Text>
+              {efeitosDoSelecionado.map((efeito) => {
+                const mods = resumirModificadores(efeito.mods ?? null);
+
+                return (
+                  <View key={efeito.id} style={{ gap: 2 }}>
+                    <Text variant="bodyStrong">{efeito.name}</Text>
+                    {mods ? <Text variant="small">{mods}</Text> : null}
+                    {efeito.duration ? (
+                      <Text variant="small" tone="muted">
+                        Duração: {efeito.duration}
+                      </Text>
+                    ) : null}
+                    {efeito.description ? (
+                      <Text variant="small" tone="muted" numberOfLines={3}>
+                        {efeito.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
           )}
 
           {/*

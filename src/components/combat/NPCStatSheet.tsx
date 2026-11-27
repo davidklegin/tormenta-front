@@ -5,6 +5,7 @@ import { Text } from '@/components/ui';
 import { rolarTextoDeDano } from '@/rules';
 import { radius, spacing, stroke, useTheme } from '@/theme';
 import { ConditionBadges } from './ConditionBadges';
+import { resumirModificadores } from './CombatBuffPanel';
 
 type Props = {
   entry: CombatEntry;
@@ -71,6 +72,15 @@ export function NPCStatSheet({ entry, item, conditions, onClose, onUpdateStats }
 
   const resto = facts.filter((f) => !reconhecidos.has(f));
 
+  // A criatura não tem ficha onde os efeitos em grupo somem: os números vêm
+  // no marcador da ordem, e a conta é feita aqui — na CA e no dano rolado.
+  const efeitosComNumero = (entry.conditions ?? []).filter((c) => c.mods || c.description);
+  const somaMod = (chave: 'defense' | 'damage') =>
+    (entry.conditions ?? []).reduce((total, c) => total + (c.mods?.[chave] ?? 0), 0);
+  const modDefesa = somaMod('defense');
+  const modDano = somaMod('damage');
+  const caAjustada = ajustarNumero(ca, modDefesa);
+
   const rolar = (ataque: StageFact) => {
     const rolagem = rolarTextoDeDano(ataque.value);
 
@@ -81,9 +91,11 @@ export function NPCStatSheet({ entry, item, conditions, onClose, onUpdateStats }
     }
 
     const detalhe = rolagem.dados.join(' + ');
-    const comFixo = rolagem.fixo !== 0 ? `${detalhe} ${rolagem.fixo > 0 ? '+' : '−'} ${Math.abs(rolagem.fixo)}` : detalhe;
+    const fixo = rolagem.fixo + modDano;
+    const comFixo = fixo !== 0 ? `${detalhe} ${fixo > 0 ? '+' : '−'} ${Math.abs(fixo)}` : detalhe;
+    const efeitos = modDano !== 0 ? ' (com efeitos)' : '';
 
-    setUltimaRolagem(`${ataque.label}: ${comFixo} = ${rolagem.total}`);
+    setUltimaRolagem(`${ataque.label}: ${comFixo} = ${Math.max(0, rolagem.total + modDano)}${efeitos}`);
   };
 
   return (
@@ -138,12 +150,20 @@ export function NPCStatSheet({ entry, item, conditions, onClose, onUpdateStats }
         <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
           <PontosDeVida entry={entry} onUpdateStats={onUpdateStats} />
 
-          {ca && <Numero rotulo="CA" valor={ca} />}
+          {caAjustada && <Numero rotulo={modDefesa !== 0 ? 'CA (com efeitos)' : 'CA'} valor={caAjustada} />}
         </View>
 
         {(entry.conditions?.length ?? 0) > 0 && (
           <Secao titulo="Condições">
             <ConditionBadges conditions={entry.conditions ?? []} catalog={catalogo} />
+            {efeitosComNumero.map((c) => (
+              <Text key={c.id} variant="small" tone="muted">
+                <Text variant="smallStrong">{catalogo.get(c.key)?.name ?? c.name ?? c.key}</Text>
+                {c.mods ? ` — ${resumirModificadores(c.mods)}` : ''}
+                {c.description ? ` · ${c.description}` : ''}
+                {c.duration ? ` · ${c.duration} rodada(s)` : ''}
+              </Text>
+            ))}
           </Secao>
         )}
 
@@ -389,6 +409,15 @@ function CampoDeNumero({
  * e luz)". Em corpo de título isso atravessa o painel, então o número fica em
  * destaque e o resto desce para uma linha miúda ao lado.
  */
+/** "18 (imune a fogo)" com +2 vira "20 (imune a fogo)"; texto sem número fica como está. */
+function ajustarNumero(valor: string | null | undefined, delta: number): string | null | undefined {
+  if (!valor || delta === 0) return valor;
+
+  const casado = valor.trim().match(/^([+-]?\d+)(.*)$/s);
+
+  return casado ? `${Number(casado[1]) + delta}${casado[2]}` : valor;
+}
+
 function Numero({ rotulo, valor }: { rotulo: string; valor: string }) {
   const casado = valor.trim().match(/^([+-]?\d+)\s*(.*)$/s);
   const destaque = casado?.[1] ?? valor.trim();

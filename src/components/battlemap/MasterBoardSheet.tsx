@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { Button, Divider, Icon, Input, SegmentedControl, Sheet, Text } from '@/components/ui';
 import { useCampaignCharacters } from '@/hooks/useCampaigns';
 import { useStageItems } from '@/hooks/useStage';
+import { useReference } from '@/hooks/useReference';
 import { formDeImagem, prepararImagemParaUpload } from '@/utils/imagem';
 import { mensagemDoEnvio } from '@/utils/arquivo';
 import { radius, spacing, useTheme } from '@/theme';
@@ -194,8 +195,8 @@ function AbaDoMapa({
     const l = Number(largura);
     const a = Number(altura);
 
-    if (!Number.isFinite(l) || !Number.isFinite(a) || l < 5 || a < 5 || l > 100 || a > 100) {
-      setErro('A grade vai de 5 a 100 quadrados em cada lado.');
+    if (!Number.isFinite(l) || !Number.isFinite(a) || l < 5 || a < 5 || l > 400 || a > 400) {
+      setErro('A grade vai de 5 a 400 quadrados em cada lado.');
 
       return;
     }
@@ -579,7 +580,77 @@ function AbaDasPecas({
       <Text variant="caption" tone="muted" center style={{ marginTop: spacing.xxs }}>
         Para o que não tem ficha: um barril, uma armadilha, o corpo caído.
       </Text>
+
+      <ObjetosDeCenario controles={controles} />
     </ScrollView>
+  );
+}
+
+/**
+ * Objetos prontos para sinalizar o mapa: um toque põe a peça no primeiro
+ * quadrado livre, e dali o mestre a arrasta para onde quiser.
+ */
+function ObjetosDeCenario({ controles }: { controles: Props['controles'] }) {
+  const { colors } = useTheme();
+  const objetos = useReference().data?.map_props ?? [];
+  const [busca, setBusca] = useState('');
+
+  if (objetos.length === 0) return null;
+
+  const termo = busca.trim().toLocaleLowerCase('pt-BR');
+  const visiveis = termo
+    ? objetos.filter((o) => o.name.toLocaleLowerCase('pt-BR').includes(termo))
+    : objetos;
+  const grupos = [...new Set(visiveis.map((o) => o.group))];
+
+  return (
+    <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+      <Divider />
+      <Text variant="caption" tone="secondary" uppercase>
+        Objetos do cenário
+      </Text>
+      <Input placeholder="Buscar (baú, porta, fogueira…)" value={busca} onChangeText={setBusca} />
+      {grupos.map((grupo) => (
+        <View key={grupo} style={{ gap: spacing.xs }}>
+          <Text variant="caption" tone="muted">
+            {grupo}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+            {visiveis
+              .filter((o) => o.group === grupo)
+              .map((o) => (
+                <Pressable
+                  key={o.key}
+                  accessibilityLabel={`Pôr ${o.name} no mapa`}
+                  disabled={controles.adicionarToken.isPending}
+                  onPress={() =>
+                    controles.adicionarToken.mutate({
+                      entity_type: 'prop',
+                      prop_key: o.key,
+                      position_x: 0,
+                      position_y: 0,
+                    })
+                  }
+                  style={({ pressed }) => ({
+                    width: 72,
+                    alignItems: 'center',
+                    padding: spacing.xs,
+                    borderRadius: radius.md,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: pressed ? colors.surfaceHover : colors.surface,
+                  })}
+                >
+                  <Image source={{ uri: o.image_url }} style={{ width: 40, height: 40 }} contentFit="contain" />
+                  <Text variant="caption" numberOfLines={1}>
+                    {o.name}
+                  </Text>
+                </Pressable>
+              ))}
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 

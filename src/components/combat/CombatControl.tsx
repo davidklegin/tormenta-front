@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import type { CombatEntryInput } from '@/api';
 import type { CombatEntry, CombatState, StageItem } from '@/api/types';
 import { Button, Card, Chip, EmptyState, Icon, Input, Loading, Sheet, Text } from '@/components/ui';
+import { GroupEffectsList } from './GroupEffectsList';
 import { CombatBuffPanel } from '@/components/combat/CombatBuffPanel';
 import { useCampaignCharacters } from '@/hooks/useCampaigns';
 import { useCombat, useCombatControls } from '@/hooks/useCombat';
@@ -148,7 +149,7 @@ function EmAndamento({ campaignId, combate }: { campaignId: number; combate: Com
   // vinte vezes em que o mestre passa por aqui.
   const botaoEfeitos = (
     <Button
-      label={efeitos ? 'Fechar efeitos' : 'Efeitos em grupo'}
+      label={efeitos ? 'Fechar efeitos' : 'Aplicar efeito em grupo'}
       variant="ghost"
       size="sm"
       icon={<Icon name={efeitos ? 'remover' : 'poderes'} size={14} color={colors.primaryInk} />}
@@ -214,6 +215,8 @@ function EmAndamento({ campaignId, combate }: { campaignId: number; combate: Com
           )}
         </View>
       </Card>
+
+      <GroupEffectsList campaignId={campaignId} entries={combate.entries} />
 
       {efeitos ? <CombatBuffPanel campaignId={campaignId} /> : null}
     </View>

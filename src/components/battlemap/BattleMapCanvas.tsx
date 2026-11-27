@@ -10,7 +10,7 @@ import Animated, {
 import { Image } from 'expo-image';
 import { Icon, Text } from '@/components/ui';
 import { useTheme } from '@/theme';
-import type { AreaEffect, BattleMapState, BattleMapToken, FogRegion } from '@/api/types';
+import type { AreaEffect, BattleMapState, BattleMapToken, FogRegion, TokenEffect } from '@/api/types';
 import { MapToken } from './MapToken';
 import { posicaoDaImagem } from './alinhamento';
 import {
@@ -62,6 +62,8 @@ type Props = {
    * produziriam movimentos que ninguém pediu.
    */
   somenteLeitura?: boolean;
+  /** Efeitos ativos por id de peça — a borda e o rótulo de "sob efeito". */
+  efeitosDasPecas?: Record<number, TokenEffect[]>;
 };
 
 const ZOOM_MINIMO = 0.35;
@@ -109,6 +111,7 @@ export function BattleMapCanvas({
   onRemoverArea,
   pedidoDeCentralizar = 0,
   somenteLeitura = false,
+  efeitosDasPecas,
 }: Props) {
   const { colors, isDark } = useTheme();
 
@@ -118,6 +121,9 @@ export function BattleMapCanvas({
   const linhas = grid?.height ?? 15;
   const larguraMapa = colunas * lado;
   const alturaMapa = linhas * lado;
+  // Num tabuleiro grande (até 400 quadrados de lado) o piso fixo deixaria o
+  // mapa inteiro sempre maior que a tela: o piso desce até ele caber em ~800 px.
+  const zoomMinimo = Math.min(ZOOM_MINIMO, 800 / Math.max(larguraMapa, alturaMapa, 1));
 
   /**
    * Até onde o enquadramento automático pode ampliar.
@@ -290,7 +296,7 @@ export function BattleMapCanvas({
       // canto do salão e deixaria a mesa procurando as peças; entrar com o
       // enquadramento exato mostra o salão inteiro e nenhuma peça legível.
       const cabe = Math.min(width / larguraMapa, height / alturaMapa) * ampliacao;
-      const inicial = Math.min(zoomDeAbertura, Math.max(ZOOM_MINIMO, cabe));
+      const inicial = Math.min(zoomDeAbertura, Math.max(zoomMinimo, cabe));
 
       escala.value = inicial;
       escalaSalva.value = inicial;
@@ -300,7 +306,7 @@ export function BattleMapCanvas({
       deslocSalvoY.value = deslocY.value;
     },
     [
-      larguraMapa, alturaMapa, zoomDeAbertura, ampliacao, somenteLeitura,
+      larguraMapa, alturaMapa, zoomDeAbertura, zoomMinimo, ampliacao, somenteLeitura,
       escala, escalaSalva, deslocX, deslocY, deslocSalvoX, deslocSalvoY,
     ]
   );
@@ -318,7 +324,7 @@ export function BattleMapCanvas({
     if (largura <= 0 || larguraMapa <= 0) return;
 
     const cabe = Math.min(largura / larguraMapa, altura / alturaMapa) * ampliacao;
-    const proxima = Math.min(zoomDeAbertura, Math.max(ZOOM_MINIMO, cabe));
+    const proxima = Math.min(zoomDeAbertura, Math.max(zoomMinimo, cabe));
     const centroX = (largura - larguraMapa * proxima) / 2;
     const centroY = (altura - alturaMapa * proxima) / 2;
 
@@ -330,7 +336,7 @@ export function BattleMapCanvas({
     deslocSalvoX.value = centroX;
     deslocSalvoY.value = centroY;
   }, [
-    pedidoDeCentralizar, larguraMapa, alturaMapa, zoomDeAbertura, ampliacao,
+    pedidoDeCentralizar, larguraMapa, alturaMapa, zoomDeAbertura, zoomMinimo, ampliacao,
     escala, escalaSalva, deslocX, deslocY, deslocSalvoX, deslocSalvoY,
   ]);
 
@@ -354,7 +360,7 @@ export function BattleMapCanvas({
       const focoY = foco?.y ?? altura / 2;
 
       const atual = escalaSalva.value;
-      const proxima = Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, atual * fator));
+      const proxima = Math.min(ZOOM_MAXIMO, Math.max(zoomMinimo, atual * fator));
       if (proxima === atual) return;
 
       const razao = proxima / atual;
@@ -375,7 +381,7 @@ export function BattleMapCanvas({
         deslocY.value = y;
       }
     },
-    [escala, escalaSalva, deslocX, deslocY, deslocSalvoX, deslocSalvoY]
+    [escala, escalaSalva, zoomMinimo, deslocX, deslocY, deslocSalvoX, deslocSalvoY]
   );
 
   // A roda do mouse, só na web. O ouvinte vai direto no elemento, com
@@ -618,13 +624,13 @@ export function BattleMapCanvas({
         .onUpdate((evento) => {
           escala.value = Math.min(
             ZOOM_MAXIMO,
-            Math.max(ZOOM_MINIMO, escalaSalva.value * evento.scale)
+            Math.max(zoomMinimo, escalaSalva.value * evento.scale)
           );
         })
         .onEnd(() => {
           escalaSalva.value = escala.value;
         }),
-    [escala, escalaSalva]
+    [escala, escalaSalva, zoomMinimo]
   );
 
   /**
@@ -775,6 +781,18 @@ export function BattleMapCanvas({
     () => celulasDaNevoa(battleMap.fog_regions, colunas, linhas),
     [battleMap.fog_regions, colunas, linhas]
   );
+
+  // Uma faixa por trecho contínuo de cada fileira, e não um quadrado por
+  // célula: num tabuleiro de 400×400 coberto, seriam 160 mil Views na tela.
+  const faixasDaNevoa = useMemo(() => {
+    const faixas: { x: number; y: number; n: number }[] = [];
+    for (const c of celulasCobertas) {
+      const ultima = faixas[faixas.length - 1];
+      if (ultima && ultima.y === c.y && ultima.x + ultima.n === c.x) ultima.n++;
+      else faixas.push({ x: c.x, y: c.y, n: 1 });
+    }
+    return faixas;
+  }, [celulasCobertas]);
 
   // A região que o mouse aponta — a que sai com um clique ou com Delete.
   const indiceSobOMouse = useMemo(
@@ -960,7 +978,7 @@ export function BattleMapCanvas({
             {/* A névoa vem depois da grade e antes das peças: cobre o cenário,
                 mas não some com o personagem de quem está olhando. */}
             <View pointerEvents="none">
-              {celulasCobertas.map((celula) => (
+              {faixasDaNevoa.map((celula) => (
                 <View
                   key={`fog-${celula.x}-${celula.y}`}
                   style={{
@@ -977,7 +995,7 @@ export function BattleMapCanvas({
                     // pixel a mais de largura cobre a costura entre quadrados,
                     // que o arredondamento do zoom deixava como uma grade clara.
                     backgroundColor: '#000',
-                    width: lado + 1,
+                    width: lado * celula.n + 1,
                     height: lado + 1,
                   }}
                 />
@@ -1032,6 +1050,7 @@ export function BattleMapCanvas({
                 ladoDoQuadrado={lado}
                 podeMover={podeMover(token)}
                 selecionado={tokenSelecionado === token.id}
+                efeitos={efeitosDasPecas?.[token.id]}
                 idArrastado={idArrastado}
                 arrastoX={arrastoX}
                 arrastoY={arrastoY}

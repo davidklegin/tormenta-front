@@ -336,7 +336,7 @@ export function MapCalibrator({ battleMap, controles, onClose }: Props) {
 
   const nx = Math.round(Number(quadradosX));
   const ny = Math.round(Number(quadradosY));
-  const contagemValida = Number.isFinite(nx) && Number.isFinite(ny) && nx >= 1 && ny >= 1 && nx <= 100 && ny <= 100;
+  const contagemValida = Number.isFinite(nx) && Number.isFinite(ny) && nx >= 1 && ny >= 1 && nx <= MAIOR_GRADE && ny <= MAIOR_GRADE;
 
   const alinhamento = useMemo(
     () =>
@@ -549,7 +549,7 @@ export function MapCalibrator({ battleMap, controles, onClose }: Props) {
                 value={quadradosY}
                 onChangeText={setQuadradosY}
                 keyboardType="number-pad"
-                error={contagemValida ? undefined : 'De 1 a 100.'}
+                error={contagemValida ? undefined : `De 1 a ${MAIOR_GRADE}.`}
               />
             </View>
           </View>

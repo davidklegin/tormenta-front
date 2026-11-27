@@ -47,7 +47,8 @@ export type RemoveConditionInput = {
 
 /** Dados para aplicar um buff coletivo. */
 export type CombatBuffInput = {
-  targets: 'players' | 'enemies' | number[];
+  /** Grupo inteiro, ou uma lista: número é ficha, texto é o id da linha da ordem (NPC). */
+  targets: 'players' | 'enemies' | Array<number | string>;
   condition_id?: number;
   condition_key?: string;
   custom_name?: string;
@@ -63,6 +64,8 @@ export type CombatBuffInput = {
   mod_initiative?: number;
   value?: number;
   duration_note?: string;
+  /** Em rodadas, contadas no turno de quem aplicou; ao zerar sai da ordem e da ficha. */
+  duration?: number;
   notes?: string;
 };
 
@@ -145,7 +148,7 @@ export const combatApi = {
 
   removeBuff: (
     campaignId: number,
-    targets: 'players' | 'enemies' | number[],
+    targets: 'players' | 'enemies' | Array<number | string>,
     effect: { condition_id?: number; condition_key?: string; custom_name?: string }
   ) =>
     apiRequest<{ message: string }>(`/campaigns/${campaignId}/combat/buffs`, {

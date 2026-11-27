@@ -5,6 +5,8 @@ import { charactersApi } from '@/api';
 import type { Character, CharacterPower, CharacterPowerEffect } from '@/api/types';
 import { Button, Card, Chip, Input, SegmentedControl, Select, Sheet, Text, Toast } from '@/components/ui';
 import { PowerCatalogSheet } from '../PowerCatalogSheet';
+import { MissaSheet, missasDoPersonagem } from '../MissaSheet';
+import { NivelAdquiridoSelect, nivelEhPlanejado, rotuloDoNivel } from '../NivelAdquirido';
 import { ShowcaseButton } from '@/components/showcase';
 import { powerEffectCounts } from '@/rules';
 import { radius, spacing, useTheme } from '@/theme';
@@ -38,6 +40,8 @@ export function PowersContent({ characterId, character }: { characterId: number;
   const [editing, setEditing] = useState<CharacterPower | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [missaOpen, setMissaOpen] = useState(false);
+  const celebraMissa = canEdit && missasDoPersonagem(character).length > 0;
 
   // O detalhe sai da lista, e não de uma cópia no estado: assim, ligar um
   // efeito atualiza o painel aberto sem o jogador precisar fechar e abrir.
@@ -114,6 +118,13 @@ export function PowersContent({ characterId, character }: { characterId: number;
         </View>
       ) : null}
 
+      {celebraMissa ? (
+        <>
+          <Button label="Celebrar missa" variant="secondary" onPress={() => setMissaOpen(true)} />
+          <MissaSheet character={character} visible={missaOpen} onClose={() => setMissaOpen(false)} />
+        </>
+      ) : null}
+
       {powers.length === 0 ? (
         <Text variant="small" tone="muted">
           Nenhum poder cadastrado.
@@ -137,6 +148,13 @@ export function PowersContent({ characterId, character }: { characterId: number;
                 <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
                   {power.name}
                 </Text>
+                {power.level_acquired ? (
+                  <Chip
+                    label={rotuloDoNivel(power.level_acquired, character.level) ?? ''}
+                    compact
+                    tone={nivelEhPlanejado(power.level_acquired, character.level) ? 'gold' : 'neutral'}
+                  />
+                ) : null}
                 <Chip label={power.type_label} compact tone="arcane" />
                 {power.mp_cost ? <Chip label={power.mp_cost} compact tone="primary" /> : null}
               </View>
@@ -174,6 +192,13 @@ export function PowersContent({ characterId, character }: { characterId: number;
               <Chip label={detail.type_label} compact tone="arcane" />
               {detail.mp_cost ? <Chip label={detail.mp_cost} compact tone="primary" /> : null}
               {detail.source ? <Chip label={detail.source} compact /> : null}
+              {detail.level_acquired ? (
+                <Chip
+                  label={rotuloDoNivel(detail.level_acquired, character.level) ?? ''}
+                  compact
+                  tone={nivelEhPlanejado(detail.level_acquired, character.level) ? 'gold' : 'neutral'}
+                />
+              ) : null}
             </View>
 
             {detail.requirements ? (
@@ -247,6 +272,7 @@ export function PowersContent({ characterId, character }: { characterId: number;
         visible={formOpen}
         onClose={() => setFormOpen(false)}
         characterId={characterId}
+        characterLevel={character.level}
         power={editing}
         onSaved={invalidate}
       />
@@ -398,12 +424,14 @@ function PowerForm({
   visible,
   onClose,
   characterId,
+  characterLevel,
   power,
   onSaved,
 }: {
   visible: boolean;
   onClose: () => void;
   characterId: number;
+  characterLevel: number;
   power: CharacterPower | null;
   onSaved: () => void;
 }) {
@@ -413,11 +441,13 @@ function PowerForm({
   const [mpCost, setMpCost] = useState(power?.mp_cost ?? '');
   const [requirements, setRequirements] = useState(power?.requirements ?? '');
   const [description, setDescription] = useState(power?.description ?? '');
+  const [nivel, setNivel] = useState<number | null>(power ? power.level_acquired : characterLevel);
 
   const save = useMutation({
     mutationFn: () => {
       const payload = {
         name: name.trim(),
+        level_acquired: nivel,
         type,
         source: source.trim() || undefined,
         mp_cost: mpCost.trim() || undefined,
@@ -461,6 +491,7 @@ function PowerForm({
         onChangeText={setSource}
         placeholder="Bárbaro 2, Gladiador, Thwor…"
       />
+      <NivelAdquiridoSelect value={nivel} onChange={setNivel} nivelAtual={characterLevel} />
       <Input label="Custo em PM" value={mpCost} onChangeText={setMpCost} placeholder="1 PM" />
       <Input label="Pré-requisitos" value={requirements} onChangeText={setRequirements} multiline />
       <Input label="Descrição" value={description} onChangeText={setDescription} multiline />

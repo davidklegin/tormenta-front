@@ -84,8 +84,9 @@ export function LevelUpSheet({
 
       // O nível já está gravado; o poder e as magias entram pelas rotas de
       // importação de sempre, que copiam o texto do catálogo para a ficha.
-      if (poder) await charactersApi.importPowers(character.id, [poder.id]);
-      if (magias.length > 0) await charactersApi.importSpells(character.id, magias);
+      // Entram marcados com o nível que acabou de ser alcançado.
+      if (poder) await charactersApi.importPowers(character.id, [poder.id], resultado.level);
+      if (magias.length > 0) await charactersApi.importSpells(character.id, magias, resultado.level);
 
       return resultado;
     },

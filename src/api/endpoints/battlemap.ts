@@ -24,6 +24,8 @@ export type BattleMapUpdateInput = {
 export type AddTokenInput = {
   entity_type: TokenEntityType;
   entity_id?: number;
+  /** Obrigatório quando `entity_type` é `prop`. */
+  prop_key?: string;
   position_x: number;
   position_y: number;
   size?: number;

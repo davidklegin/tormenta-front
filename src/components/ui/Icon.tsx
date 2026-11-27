@@ -33,6 +33,8 @@ const GLYPHS = {
   condicao: 'skull-outline',
   descanso: 'bed',
   mestre: 'shield-crown-outline',
+  palco: 'television-classic',
+  combate: 'sword-cross',
   jogadores: 'account-group-outline',
   dinheiro: 'treasure-chest',
   carga: 'sack',

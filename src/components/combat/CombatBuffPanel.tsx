@@ -2,16 +2,16 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { combatApi, type CombatBuffInput } from '@/api';
-import type { ReferenceCondition } from '@/api/types';
+import type { CombatCondition, CombatModifierKey, ReferenceCondition } from '@/api/types';
 import { Button, Card, Chip, Icon, Input, Loading, Sheet, Text } from '@/components/ui';
 import { useReference } from '@/hooks/useReference';
 import { combatKeys, useCombat } from '@/hooks/useCombat';
 import { radius, spacing, useTheme } from '@/theme';
 import { contemTermo, normalizar } from '@/utils/texto';
 
-type TargetGroup = 'players' | 'enemies';
+type TargetGroup = 'players' | 'enemies' | 'choose';
 
-type ModifierKey = 'attack' | 'damage' | 'defense' | 'fortitude' | 'reflex' | 'will' | 'skills' | 'initiative';
+type ModifierKey = CombatModifierKey;
 
 const MODIFIER_LABELS: Record<ModifierKey, string> = {
   attack: 'Ataque',
@@ -24,11 +24,23 @@ const MODIFIER_LABELS: Record<ModifierKey, string> = {
   initiative: 'Iniciativa',
 };
 
+/** "+1 Ataque, −2 Defesa" — o resumo que cabe numa linha. */
+export function resumirModificadores(mods: CombatCondition['mods']): string {
+  return (Object.keys(MODIFIER_LABELS) as ModifierKey[])
+    .filter((k) => mods?.[k])
+    .map((k) => `${(mods?.[k] ?? 0) > 0 ? '+' : '−'}${Math.abs(mods?.[k] ?? 0)} ${MODIFIER_LABELS[k]}`)
+    .join(', ');
+}
+
 /**
  * Painel para aplicar buffs e condições coletivamente durante combate.
  *
- * O mestre pode aplicar em "Jogadores" ou "Inimigos" de uma vez.
- * Suporta condições do livro ou efeitos customizados com modificadores.
+ * O mestre aplica em "Jogadores", em "Inimigos" ou em quem escolher na ordem,
+ * com condição do livro ou efeito inventado. Os modificadores entram nas
+ * contas das fichas (Defesa, ataques, perícias) e, nos NPCs, ficam no
+ * marcador para a ficha da criatura mostrar. A duração em rodadas expira
+ * sozinha no turno de quem aplicou. Os efeitos ativos e a remoção ficam em
+ * `GroupEffectsList`, sempre à vista abaixo da ordem.
  */
 export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
   const { colors } = useTheme();
@@ -37,6 +49,7 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
   const reference = useReference();
 
   const [target, setTarget] = useState<TargetGroup>('players');
+  const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [mode, setMode] = useState<'condition' | 'custom'>('custom');
   const [conditionSheetOpen, setConditionSheetOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -45,6 +58,7 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
   const [customName, setCustomName] = useState('');
   const [customDescription, setCustomDescription] = useState('');
   const [durationNote, setDurationNote] = useState('');
+  const [rodadas, setRodadas] = useState(0);
   const [modifiers, setModifiers] = useState<Partial<Record<ModifierKey, number>>>({});
 
   // Condição do sistema selecionada
@@ -57,27 +71,33 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
     return term ? conditions.filter((c) => contemTermo(c.name, term)) : conditions;
   }, [conditions, searchTerm]);
 
+  const entries = combat.data?.entries ?? [];
+
+  const atualizar = () => {
+    queryClient.invalidateQueries({ queryKey: ['characters'] });
+    // O efeito também mora na ordem do combate, que é o que a fila, a ficha
+    // do NPC e o mapa mostram.
+    queryClient.invalidateQueries({ queryKey: combatKeys.state(campaignId) });
+  };
+
   const applyBuff = useMutation({
     mutationFn: (input: CombatBuffInput) => combatApi.applyBuff(campaignId, input),
     onSuccess: () => {
-      // Limpar formulário após sucesso
       setCustomName('');
       setCustomDescription('');
       setDurationNote('');
+      setRodadas(0);
       setModifiers({});
       setSelectedCondition(null);
-      // Invalidar queries de condições dos personagens se necessário
-      queryClient.invalidateQueries({ queryKey: ['characters'] });
-      // O efeito agora também entra na ordem do combate, que é o que a fila,
-      // a ficha do NPC e o mapa mostram.
-      queryClient.invalidateQueries({ queryKey: combatKeys.state(campaignId) });
+      atualizar();
     },
   });
 
   const handleApply = () => {
     const input: CombatBuffInput = {
-      targets: target,
+      targets: target === 'choose' ? escolhidos : target,
       duration_note: durationNote || undefined,
+      duration: rodadas > 0 ? rodadas : undefined,
     };
 
     if (mode === 'condition' && selectedCondition) {
@@ -85,31 +105,38 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
     } else if (mode === 'custom' && customName.trim()) {
       input.custom_name = customName.trim();
       input.custom_description = customDescription.trim() || undefined;
-      input.is_buff = true;
+      input.is_buff = !Object.values(modifiers).some((v) => (v ?? 0) < 0);
+    }
 
-      // Adicionar modificadores não-zero
-      if (modifiers.attack) input.mod_attack = modifiers.attack;
-      if (modifiers.damage) input.mod_damage = modifiers.damage;
-      if (modifiers.defense) input.mod_defense = modifiers.defense;
-      if (modifiers.fortitude) input.mod_fortitude = modifiers.fortitude;
-      if (modifiers.reflex) input.mod_reflex = modifiers.reflex;
-      if (modifiers.will) input.mod_will = modifiers.will;
-      if (modifiers.skills) input.mod_skills = modifiers.skills;
-      if (modifiers.initiative) input.mod_initiative = modifiers.initiative;
+    // Valem nos dois modos: a condição do livro também pode levar números
+    // (o −2 do Abalado, por exemplo), que é o que entra nas contas da ficha.
+    for (const key of Object.keys(MODIFIER_LABELS) as ModifierKey[]) {
+      if (modifiers[key]) input[`mod_${key}`] = modifiers[key];
     }
 
     applyBuff.mutate(input);
   };
 
+  const temAlvo = target !== 'choose' || escolhidos.length > 0;
   const canApply =
-    mode === 'condition' ? selectedCondition !== null : customName.trim() !== '';
+    temAlvo && (mode === 'condition' ? selectedCondition !== null : customName.trim() !== '');
 
-  const playerCount = combat.data?.entries.filter((e) => !e.is_npc).length ?? 0;
-  const enemyCount = combat.data?.entries.filter((e) => e.is_npc).length ?? 0;
+  const playerCount = entries.filter((e) => !e.is_npc).length;
+  const enemyCount = entries.filter((e) => e.is_npc).length;
+
+  const alternar = (id: string) =>
+    setEscolhidos((atual) => (atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id]));
 
   if (!combat.data?.active) {
     return null;
   }
+
+  const rotuloAplicar =
+    target === 'players'
+      ? 'Aplicar em jogadores'
+      : target === 'enemies'
+        ? 'Aplicar em inimigos'
+        : `Aplicar em ${escolhidos.length} escolhido(s)`;
 
   return (
     <Card title="Aplicar Efeito" subtitle="Buff ou debuff em grupo">
@@ -119,7 +146,7 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
           <Text variant="caption" tone="secondary" uppercase>
             Alvo
           </Text>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
             <TargetButton
               label={`Jogadores (${playerCount})`}
               selected={target === 'players'}
@@ -132,7 +159,47 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
               onPress={() => setTarget('enemies')}
               disabled={enemyCount === 0}
             />
+            <TargetButton
+              label="Escolher"
+              selected={target === 'choose'}
+              onPress={() => setTarget('choose')}
+            />
           </View>
+
+          {target === 'choose' ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+              {entries.map((entry) => {
+                const marcado = escolhidos.includes(entry.id);
+
+                return (
+                  <Pressable
+                    key={entry.id}
+                    onPress={() => alternar(entry.id)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: marcado }}
+                    accessibilityLabel={entry.name}
+                    style={({ pressed }) => ({
+                      paddingVertical: spacing.xxs,
+                      paddingHorizontal: spacing.sm,
+                      borderRadius: radius.sm,
+                      borderWidth: 1,
+                      borderColor: marcado ? colors.accent : colors.border,
+                      backgroundColor: marcado
+                        ? colors.accentFill
+                        : pressed
+                          ? colors.surfaceHover
+                          : colors.surface,
+                    })}
+                  >
+                    <Text variant="small" tone={marcado ? 'gold' : entry.is_npc ? 'danger' : 'secondary'}>
+                      {marcado ? '✓ ' : ''}
+                      {entry.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
 
         {/* Seletor de modo */}
@@ -156,7 +223,6 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
 
         {mode === 'custom' ? (
           <>
-            {/* Nome do efeito */}
             <View style={{ gap: spacing.xs }}>
               <Text variant="caption" tone="secondary">
                 Nome do efeito
@@ -168,7 +234,6 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
               />
             </View>
 
-            {/* Descrição opcional */}
             <View style={{ gap: spacing.xs }}>
               <Text variant="caption" tone="secondary">
                 Descrição (opcional)
@@ -180,68 +245,78 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
                 multiline
               />
             </View>
-
-            {/* Modificadores */}
-            <View style={{ gap: spacing.sm }}>
-              <Text variant="caption" tone="secondary" uppercase>
-                Modificadores
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                {(Object.keys(MODIFIER_LABELS) as ModifierKey[]).map((key) => (
-                  <ModifierInput
-                    key={key}
-                    label={MODIFIER_LABELS[key]}
-                    value={modifiers[key]}
-                    onChange={(v) =>
-                      setModifiers((prev) => ({ ...prev, [key]: v === 0 ? undefined : v }))
-                    }
-                  />
-                ))}
-              </View>
-            </View>
           </>
         ) : (
-          <>
-            {/* Seletor de condição */}
-            <Pressable
-              onPress={() => setConditionSheetOpen(true)}
-              style={({ pressed }) => ({
-                padding: spacing.md,
-                borderRadius: radius.md,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: pressed ? colors.surfaceHover : colors.surface,
-              })}
-            >
-              {selectedCondition ? (
-                <View style={{ gap: spacing.xs }}>
-                  <Text variant="bodyStrong">{selectedCondition.name}</Text>
-                  <Text variant="small" tone="muted" numberOfLines={2}>
-                    {selectedCondition.description}
-                  </Text>
-                </View>
-              ) : (
-                <Text tone="muted">Toque para selecionar uma condição</Text>
-              )}
-            </Pressable>
-          </>
+          <Pressable
+            onPress={() => setConditionSheetOpen(true)}
+            style={({ pressed }) => ({
+              padding: spacing.md,
+              borderRadius: radius.md,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: pressed ? colors.surfaceHover : colors.surface,
+            })}
+          >
+            {selectedCondition ? (
+              <View style={{ gap: spacing.xs }}>
+                <Text variant="bodyStrong">{selectedCondition.name}</Text>
+                <Text variant="small" tone="muted" numberOfLines={2}>
+                  {selectedCondition.description}
+                </Text>
+              </View>
+            ) : (
+              <Text tone="muted">Toque para selecionar uma condição</Text>
+            )}
+          </Pressable>
         )}
+
+        {/* Modificadores */}
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="caption" tone="secondary" uppercase>
+            Modificadores
+          </Text>
+          <Text variant="small" tone="muted">
+            Entram nas contas das fichas. Perícias vale em todas, inclusive resistências e Iniciativa.
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {(Object.keys(MODIFIER_LABELS) as ModifierKey[]).map((key) => (
+              <ModifierInput
+                key={key}
+                label={MODIFIER_LABELS[key]}
+                value={modifiers[key]}
+                onChange={(v) => setModifiers((prev) => ({ ...prev, [key]: v === 0 ? undefined : v }))}
+              />
+            ))}
+          </View>
+        </View>
 
         {/* Duração */}
         <View style={{ gap: spacing.xs }}>
           <Text variant="caption" tone="secondary">
-            Duração (opcional)
+            Duração
           </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+            <ModifierInput
+              label="Rodadas"
+              value={rodadas || undefined}
+              onChange={(v) => setRodadas(Math.max(0, Math.min(999, v)))}
+              semSinal
+            />
+            <Text variant="small" tone="muted" style={{ flex: 1 }}>
+              {rodadas > 0
+                ? `Sai sozinho depois de ${rodadas} rodada(s), no turno de quem está agindo agora.`
+                : 'Sem contagem: fica até ser removido.'}
+            </Text>
+          </View>
           <Input
-            placeholder="Ex: 5 rodadas, até fim do combate"
+            placeholder="Observação (ex: até o fim da cena)"
             value={durationNote}
             onChangeText={setDurationNote}
           />
         </View>
 
-        {/* Botão de aplicar */}
         <Button
-          label={`Aplicar em ${target === 'players' ? 'jogadores' : 'inimigos'}`}
+          label={rotuloAplicar}
           disabled={!canApply}
           loading={applyBuff.isPending}
           onPress={handleApply}
@@ -259,6 +334,7 @@ export function CombatBuffPanel({ campaignId }: { campaignId: number }) {
             {applyBuff.data.message}
           </Text>
         ) : null}
+
       </View>
 
       {/* Sheet de seleção de condição */}
@@ -333,7 +409,8 @@ function TargetButton({
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => ({
-        flex: 1,
+        flexGrow: 1,
+        flexBasis: 96,
         paddingVertical: spacing.sm,
         paddingHorizontal: spacing.md,
         borderRadius: radius.md,
@@ -362,10 +439,13 @@ function ModifierInput({
   label,
   value,
   onChange,
+  semSinal = false,
 }: {
   label: string;
   value: number | undefined;
   onChange: (v: number) => void;
+  /** Contagem (rodadas), e não bônus: sem "+" e sem cor de bom/ruim. */
+  semSinal?: boolean;
 }) {
   const { colors } = useTheme();
 
@@ -391,9 +471,9 @@ function ModifierInput({
         <Text
           variant="numeric"
           style={{ flex: 1, textAlign: 'center' }}
-          tone={value ? (value > 0 ? 'success' : 'danger') : 'muted'}
+          tone={value ? (semSinal ? 'primary' : value > 0 ? 'success' : 'danger') : 'muted'}
         >
-          {value !== undefined && value !== 0 ? (value > 0 ? `+${value}` : value) : '—'}
+          {value !== undefined && value !== 0 ? (semSinal ? value : value > 0 ? `+${value}` : value) : '—'}
         </Text>
         <Pressable
           onPress={() => onChange((value ?? 0) + 1)}

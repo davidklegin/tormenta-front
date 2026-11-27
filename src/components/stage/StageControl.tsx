@@ -14,6 +14,7 @@ import {
   SegmentedControl,
   Text,
   Toast,
+  Tooltip,
   type IconName,
 } from '@/components/ui';
 import { useCampaignCharacters } from '@/hooks/useCampaigns';
@@ -26,6 +27,7 @@ import { useStage, useStageControls, useStageItemMutations, useStageItems } from
 import { radius, spacing, stroke, useResponsive, useTheme } from '@/theme';
 import { iconeDoAnexo } from '@/utils/arquivo';
 import { contemTermo, normalizar } from '@/utils/texto';
+import { Regiao } from '@/components/campaign/MasterDashboardPanel';
 import { StageItemForm } from './StageItemForm';
 import { StagePosterView } from './StagePosterView';
 
@@ -39,6 +41,24 @@ const FONTES: { value: Fonte; label: string }[] = [
   { value: 'itens', label: 'Itens' },
   { value: 'fichas', label: 'Fichas' },
 ];
+
+const TIPOS: { value: string; label: string }[] = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'npc', label: 'NPC' },
+  { value: 'place', label: 'Lugar' },
+  { value: 'image', label: 'Imagem' },
+  { value: 'handout', label: 'Documento' },
+  { value: 'text', label: 'Texto' },
+];
+
+const ICONE_DA_FONTE: Record<Fonte, IconName> = {
+  acervo: 'mestre',
+  texto: 'anotacoes',
+  magias: 'magias',
+  poderes: 'poderes',
+  itens: 'equipamento',
+  fichas: 'personagens',
+};
 
 /** Quantos itens de catálogo a lista mostra antes de pedir "mostrar mais". */
 const POR_VEZ = 40;
@@ -76,7 +96,7 @@ function chaveDaFonte(source: StageSource): string {
  * projeção: uma prévia aproximada seria pior que nenhuma — o mestre só
  * descobriria a diferença pela cara dos jogadores.
  */
-export function StageControl({ campaignId }: { campaignId: number }) {
+export function StageControl({ campaignId, escudo = false }: { campaignId: number; escudo?: boolean }) {
   const { colors } = useTheme();
   const { isDesktop, height } = useResponsive();
 
@@ -110,42 +130,11 @@ export function StageControl({ campaignId }: { campaignId: number }) {
   const enviando = show.isPending && show.variables ? chaveDaFonte(show.variables) : null;
   const estaEnviando = (source: StageSource) => enviando === chaveDaFonte(source);
 
-  return (
-    <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: spacing.lg, alignItems: 'flex-start' }}>
-      {/* No ar agora — fixo à esquerda no desktop, que é onde a tela de
-          controle costuma ficar durante a sessão. */}
-      <View
-        style={[
-          { width: isDesktop ? 380 : '100%', gap: spacing.sm },
-          // Na web a coluna acompanha a rolagem. Com trinta peças no acervo, o
-          // "no ar agora" saía da tela justamente quando o mestre escolhia a
-          // próxima — e exibir sem ver o que foi para a TV é o pior dos mundos:
-          // o erro só aparece na cara dos jogadores.
-          isDesktop && Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                top: spacing.md,
-                alignSelf: 'flex-start',
-                // O cartaz de um NPC com história longa passa da altura da
-                // tela: sem teto, o painel colado no topo empurra o fim do
-                // texto para fora e não há como alcançá-lo rolando.
-                maxHeight: height - spacing.xxl,
-                overflowY: 'auto',
-              } as never)
-            : null,
-        ]}
-      >
-        {aviso ? <Toast message={aviso} tone="success" onDismiss={() => setAviso(null)} /> : null}
+  const exibidoPor = stage.data?.shown_by
+    ? `Exibido por ${stage.data.shown_by.nickname || stage.data.shown_by.name}`
+    : 'A tela dos jogadores';
 
-        <Card
-          title="No ar agora"
-          subtitle={
-            stage.data?.shown_by
-              ? `Exibido por ${stage.data.shown_by.nickname || stage.data.shown_by.name}`
-              : 'A tela dos jogadores'
-          }
-          active={Boolean(noAr)}
-        >
+  const monitor = (
           <View style={{ gap: spacing.md }}>
             {stage.isLoading ? (
               <Loading inline label="Lendo o palco…" />
@@ -254,6 +243,125 @@ export function StageControl({ campaignId }: { campaignId: number }) {
               }
             />
           </View>
+  );
+
+  const fontes = (
+    <>
+      {fonte === 'acervo' ? (
+        <FonteAcervo
+          campaignId={campaignId}
+          onExibir={exibir}
+          stage={stage.data ?? null}
+          estaEnviando={estaEnviando}
+          compacta={escudo}
+        />
+      ) : null}
+      {fonte === 'texto' ? <FonteTexto onExibir={exibir} enviando={show.isPending} /> : null}
+      {fonte === 'magias' ? <FonteMagias onExibir={exibir} estaEnviando={estaEnviando} /> : null}
+      {fonte === 'poderes' ? <FontePoderes onExibir={exibir} estaEnviando={estaEnviando} /> : null}
+      {fonte === 'itens' ? <FonteItens onExibir={exibir} estaEnviando={estaEnviando} /> : null}
+      {fonte === 'fichas' ? (
+        <FonteFichas campaignId={campaignId} onExibir={exibir} estaEnviando={estaEnviando} />
+      ) : null}
+    </>
+  );
+
+  /*
+   * O escudo, no notebook: as fontes num trilho à esquerda, a lista no meio e
+   * o monitor do que está no ar fixo à direita — o mesmo lugar sempre, para o
+   * olho achar a TV sem procurar. Antes as fontes eram abas em cima de abas
+   * (fonte, depois tipo), e o mestre não sabia em qual nível estava.
+   */
+  if (escudo) {
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', gap: spacing.md, minHeight: 0 }}>
+        <View style={{ width: 168, gap: spacing.xxs }} accessibilityRole="tablist">
+          <Text variant="caption" tone="gold" style={{ fontSize: 13, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm }}>
+            Exibir de…
+          </Text>
+          {FONTES.map((item) => {
+            const ativa = item.value === fonte;
+            return (
+              <Pressable
+                key={item.value}
+                onPress={() => setFonte(item.value)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: ativa }}
+                accessibilityLabel={item.label}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.sm,
+                  paddingVertical: spacing.sm + 2,
+                  paddingHorizontal: spacing.md,
+                  borderRadius: radius.md,
+                  borderLeftWidth: stroke.plate,
+                  borderLeftColor: ativa ? colors.primary : 'transparent',
+                  backgroundColor: ativa ? colors.surface : pressed ? colors.surfaceHover : 'transparent',
+                })}
+              >
+                <Icon name={ICONE_DA_FONTE[item.value]} size={18} color={ativa ? colors.primary : colors.textMuted} />
+                <Text variant={ativa ? 'smallStrong' : 'small'} tone={ativa ? 'default' : 'secondary'}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Regiao titulo={FONTES.find((item) => item.value === fonte)?.label ?? ''} style={{ flex: 1 }}>
+          {fontes}
+        </Regiao>
+
+        <Regiao
+          titulo="No ar agora"
+          resumo={
+            <Text variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10 }}>
+              {exibidoPor}
+            </Text>
+          }
+          style={{ width: 380, borderColor: noAr ? colors.success : colors.border, borderTopWidth: stroke.plate, borderTopColor: noAr ? colors.success : colors.border }}
+        >
+          {aviso ? <Toast message={aviso} tone="success" onDismiss={() => setAviso(null)} /> : null}
+          {monitor}
+        </Regiao>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: spacing.lg, alignItems: 'flex-start' }}>
+      {/* No ar agora — fixo à esquerda no desktop, que é onde a tela de
+          controle costuma ficar durante a sessão. */}
+      <View
+        style={[
+          { width: isDesktop ? 380 : '100%', gap: spacing.sm },
+          // Na web a coluna acompanha a rolagem. Com trinta peças no acervo, o
+          // "no ar agora" saía da tela justamente quando o mestre escolhia a
+          // próxima — e exibir sem ver o que foi para a TV é o pior dos mundos:
+          // o erro só aparece na cara dos jogadores.
+          isDesktop && Platform.OS === 'web'
+            ? ({
+                position: 'sticky',
+                top: spacing.md,
+                alignSelf: 'flex-start',
+                // O cartaz de um NPC com história longa passa da altura da
+                // tela: sem teto, o painel colado no topo empurra o fim do
+                // texto para fora e não há como alcançá-lo rolando.
+                maxHeight: height - spacing.xxl,
+                overflowY: 'auto',
+              } as never)
+            : null,
+        ]}
+      >
+        {aviso ? <Toast message={aviso} tone="success" onDismiss={() => setAviso(null)} /> : null}
+
+        <Card
+          title="No ar agora"
+          subtitle={exibidoPor}
+          active={Boolean(noAr)}
+        >
+          {monitor}
         </Card>
       </View>
 
@@ -266,21 +374,7 @@ export function StageControl({ campaignId }: { campaignId: number }) {
           segments={FONTES}
         />
 
-        {fonte === 'acervo' ? (
-          <FonteAcervo
-            campaignId={campaignId}
-            onExibir={exibir}
-            stage={stage.data ?? null}
-            estaEnviando={estaEnviando}
-          />
-        ) : null}
-        {fonte === 'texto' ? <FonteTexto onExibir={exibir} enviando={show.isPending} /> : null}
-        {fonte === 'magias' ? <FonteMagias onExibir={exibir} estaEnviando={estaEnviando} /> : null}
-        {fonte === 'poderes' ? <FontePoderes onExibir={exibir} estaEnviando={estaEnviando} /> : null}
-        {fonte === 'itens' ? <FonteItens onExibir={exibir} estaEnviando={estaEnviando} /> : null}
-        {fonte === 'fichas' ? (
-          <FonteFichas campaignId={campaignId} onExibir={exibir} estaEnviando={estaEnviando} />
-        ) : null}
+        {fontes}
       </View>
     </View>
   );
@@ -449,11 +543,14 @@ function FonteAcervo({
   onExibir,
   stage,
   estaEnviando,
+  compacta = false,
 }: {
   campaignId: number;
   onExibir: (source: StageSource) => void;
   stage: StageState | null;
   estaEnviando: (source: StageSource) => boolean;
+  /** Peças numa linha e filtro em etiquetas: o acervo do escudo do notebook. */
+  compacta?: boolean;
 }) {
   const { colors } = useTheme();
 
@@ -521,19 +618,25 @@ function FonteAcervo({
         />
       </View>
 
-      <SegmentedControl
-        scrollable
-        value={kind}
-        onChange={setKind}
-        segments={[
-          { value: 'todos', label: 'Todos' },
-          { value: 'npc', label: 'NPC' },
-          { value: 'place', label: 'Lugar' },
-          { value: 'image', label: 'Imagem' },
-          { value: 'handout', label: 'Documento' },
-          { value: 'text', label: 'Texto' },
-        ]}
-      />
+      {compacta ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, alignItems: 'center' }}>
+          <Text variant="caption" tone="muted" style={{ marginRight: spacing.xs }}>
+            Tipo
+          </Text>
+          {TIPOS.map((tipo) => (
+            <Chip
+              key={tipo.value}
+              label={tipo.label}
+              compact
+              selected={kind === tipo.value}
+              tone={kind === tipo.value ? 'primary' : 'neutral'}
+              onPress={() => setKind(tipo.value)}
+            />
+          ))}
+        </View>
+      ) : (
+        <SegmentedControl scrollable value={kind} onChange={setKind} segments={TIPOS} />
+      )}
 
       {itens.isLoading ? (
         <Loading inline label="Abrindo o acervo…" />
@@ -569,6 +672,7 @@ function FonteAcervo({
 
           {lista.map((peca) => (
             <PecaDoAcervo
+              compacta={compacta}
               key={peca.id}
               campaignId={campaignId}
               peca={peca}
@@ -670,7 +774,9 @@ function PecaDoAcervo({
   onExibir,
   onEditar,
   estaEnviando,
+  compacta = false,
 }: {
+  compacta?: boolean;
   campaignId: number;
   peca: StageItem;
   stage: StageState | null;
@@ -693,6 +799,104 @@ function PecaDoAcervo({
   const pecaNoAr = origem?.type === 'stage_item' && origem.id === peca.id;
   const arquivoNoAr = (id: number) => origem?.type === 'attachment' && origem.id === id;
   const algoDestaPecaNoAr = pecaNoAr || anexos.some((anexo) => arquivoNoAr(anexo.id));
+
+  if (compacta) {
+    const enviandoPeca = estaEnviando({ source: 'stage_item', id: peca.id });
+
+    return (
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.md,
+          paddingVertical: spacing.sm,
+          paddingHorizontal: spacing.sm,
+          borderBottomWidth: stroke.hairline,
+          borderBottomColor: colors.border,
+          borderLeftWidth: stroke.plate,
+          borderLeftColor: algoDestaPecaNoAr ? colors.success : 'transparent',
+          backgroundColor: algoDestaPecaNoAr ? colors.successFill : 'transparent',
+        }}
+      >
+        <Miniatura anexo={retrato ?? anexos[0]} kind={peca.kind} size={40} />
+
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Text variant="smallStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {peca.title}
+            </Text>
+            <Chip label={peca.kind_label} compact />
+            {pecaNoAr ? <Chip label="no ar" compact tone="success" /> : null}
+          </View>
+          {confirmandoExclusao ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <Text variant="small" tone="danger">
+                Excluir do acervo?
+              </Text>
+              <Acao
+                label="sim, excluir"
+                tom={colors.dangerInk}
+                carregando={remove.isPending}
+                onPress={() => remove.mutate(peca.id)}
+              />
+              <Acao label="cancelar" onPress={() => setConfirmandoExclusao(false)} />
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
+              {peca.subtitle ? (
+                <Text variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10, flexShrink: 1, marginRight: spacing.xs }}>
+                  {peca.subtitle}
+                </Text>
+              ) : null}
+              {/* Os arquivos vão à tela sozinhos, inteiros: o mapa que o NPC
+                  desenhou, sem o cartaz em volta. */}
+              {anexos.map((anexo) => (
+                <Chip
+                  key={anexo.id}
+                  label={rotuloDoAnexo(anexo)}
+                  compact
+                  selected={arquivoNoAr(anexo.id)}
+                  tone={arquivoNoAr(anexo.id) ? 'success' : anexo.kind === 'image' ? 'arcane' : 'neutral'}
+                  onPress={() => onExibir({ source: 'attachment', id: anexo.id })}
+                />
+              ))}
+            </View>
+          )}
+        </View>
+
+        <BotaoIcone icone="editar" rotulo="Editar peça" onPress={onEditar} />
+        <BotaoIcone
+          icone="anotacoes"
+          rotulo={peca.published_note_id ? 'Atualizar nas anotações da campanha' : 'Enviar para as anotações da campanha'}
+          carregando={publish.isPending && publish.variables === peca.id}
+          onPress={() => publish.mutate(peca.id)}
+        />
+        <BotaoIcone icone="excluir" rotulo="Excluir peça" onPress={() => setConfirmandoExclusao(true)} />
+
+        {/* O botão da linha alterna: a peça no ar vira "tirar", que é o
+            gesto seguinte a exibir. */}
+        {pecaNoAr ? (
+          <Button
+            label="Tirar"
+            variant="secondary"
+            size="sm"
+            loading={clear.isPending}
+            onPress={() => clear.mutate()}
+            style={{ minWidth: 92 }}
+          />
+        ) : (
+          <Button
+            label="Exibir"
+            size="sm"
+            icon={<Icon name="palco" size={14} color={colors.onPrimary} />}
+            loading={enviandoPeca}
+            onPress={() => onExibir({ source: 'stage_item', id: peca.id })}
+            style={{ minWidth: 92 }}
+          />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -799,6 +1003,39 @@ function PecaDoAcervo({
         )}
       </View>
     </View>
+  );
+}
+
+function BotaoIcone({
+  icone,
+  rotulo,
+  onPress,
+  carregando,
+}: {
+  icone: IconName;
+  rotulo: string;
+  onPress: () => void;
+  carregando?: boolean;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <Tooltip content={rotulo}>
+      <Pressable
+        onPress={onPress}
+        disabled={carregando}
+        accessibilityRole="button"
+        accessibilityLabel={rotulo}
+        style={({ pressed }) => ({
+          padding: spacing.sm,
+          borderRadius: radius.md,
+          backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+          opacity: carregando ? 0.4 : 1,
+        })}
+      >
+        <Icon name={icone} size={18} color={colors.textMuted} />
+      </Pressable>
+    </Tooltip>
   );
 }
 

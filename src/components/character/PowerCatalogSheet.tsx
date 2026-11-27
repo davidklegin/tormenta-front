@@ -6,6 +6,7 @@ import type { CatalogPower, CatalogPowerDetail, CatalogPowerEffect, Character } 
 import { Button, Chip, Icon, Input, Loading, SegmentedControl, Sheet, Text } from '@/components/ui';
 import { usePowerCatalog, usePowerCatalogFilters } from '@/hooks/usePowerCatalog';
 import { radius, spacing, tones, useTheme } from '@/theme';
+import { NivelAdquiridoSelect } from './NivelAdquirido';
 
 /**
  * Biblioteca de poderes: escolher um poder pronto em vez de digitar a ficha.
@@ -41,6 +42,9 @@ export function PowerCatalogSheet({
   const [grupo, setGrupo] = useState<string>('todos');
   const [recorte, setRecorte] = useState<'nenhum' | 'raca' | 'deus'>('nenhum');
   const [selecionados, setSelecionados] = useState<number[]>([]);
+  // Começa no nível atual, que é o caso comum; o jogador muda para registrar
+  // um poder antigo ou planejar um futuro.
+  const [nivel, setNivel] = useState<number | null>(character.level);
   const [aberto, setAberto] = useState<number | null>(null);
 
   const catalogo = usePowerCatalog({
@@ -58,7 +62,7 @@ export function PowerCatalogSheet({
   );
 
   const importar = useMutation({
-    mutationFn: () => charactersApi.importPowers(character.id, selecionados),
+    mutationFn: () => charactersApi.importPowers(character.id, selecionados, nivel),
     onSuccess: (resultado) => {
       void queryClient.invalidateQueries({ queryKey: ['character', character.id] });
       setSelecionados([]);
@@ -107,6 +111,13 @@ export function PowerCatalogSheet({
         value={busca}
         onChangeText={setBusca}
         autoCorrect={false}
+      />
+
+      <NivelAdquiridoSelect
+        value={nivel}
+        onChange={setNivel}
+        nivelAtual={character.level}
+        hint="Vale para todos os poderes marcados. Acima do nível atual, ficam como planejados."
       />
 
       {character.race || character.deity ? (

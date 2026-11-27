@@ -1,14 +1,21 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import type { MasterDashboard } from '@/api/types';
 import { Button, Card, Chip, EmptyState, SegmentedControl, Text } from '@/components/ui';
 import { ResponsiveGrid } from '@/components/layout';
 import { CharacterStatusCard } from '@/components/campaign/CharacterStatusCard';
+import { CharacterStatusRow } from '@/components/campaign/CharacterStatusRow';
 import { CombatControl } from '@/components/combat';
-import { spacing, useResponsive, useTheme } from '@/theme';
+import { radius, spacing, stroke, useResponsive, useTheme } from '@/theme';
 
 type SortMode = 'name' | 'hp' | 'conditions';
+
+const ORDENS: { value: SortMode; label: string }[] = [
+  { value: 'hp', label: 'Mais feridos' },
+  { value: 'name', label: 'Nome' },
+  { value: 'conditions', label: 'Condições' },
+];
 
 /**
  * Como a mesa está agora: a ordem de iniciativa, e o PV, o PM e as condições
@@ -28,8 +35,18 @@ type SortMode = 'name' | 'hp' | 'conditions';
  * A ordenação por PV coloca quem está em apuros no topo, que é a pergunta
  * mais frequente do mestre.
  */
-export function MasterDashboardPanel({ campaignId, dashboard }: { campaignId: number; dashboard: MasterDashboard | undefined }) {
+export function MasterDashboardPanel({
+  campaignId,
+  dashboard,
+  escudo = false,
+}: {
+  campaignId: number;
+  dashboard: MasterDashboard | undefined;
+  /** Layout de notebook: regiões fixas, cada uma rolando sozinha (ver painel.tsx). */
+  escudo?: boolean;
+}) {
   const { isDesktop } = useResponsive();
+  const { colors } = useTheme();
   const [sort, setSort] = useState<SortMode>('hp');
 
   const characters = useMemo(() => {
@@ -59,6 +76,117 @@ export function MasterDashboardPanel({ campaignId, dashboard }: { campaignId: nu
       conditions: list.reduce((total, character) => total + character.conditions.length, 0),
     };
   }, [dashboard?.characters]);
+
+  /*
+   * O escudo: à esquerda os jogadores, em linhas, duas colunas — os vinte e um
+   * cabem numa tela de notebook sem rolar. À direita, fixa, a coluna do
+   * combate: "de quem é a vez" e "quanto ele aguenta" lado a lado, sem que um
+   * empurre o outro para fora da tela.
+   */
+  if (escudo) {
+    const comCondicao = characters.filter((character) => character.conditions.length > 0);
+
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', gap: spacing.md, minHeight: 0 }}>
+        <Regiao
+          titulo="Jogadores"
+          resumo={
+            <View style={{ flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' }}>
+              <Chip label={`${summary.total} na mesa`} compact />
+              <Chip label={`${summary.down} caídos`} compact tone={summary.down > 0 ? 'danger' : 'neutral'} />
+              <Chip
+                label={`${summary.critical} PV crítico`}
+                compact
+                tone={summary.critical > 0 ? 'warning' : 'neutral'}
+              />
+            </View>
+          }
+          direita={
+            <View style={{ flexDirection: 'row', gap: spacing.xs, alignItems: 'center' }}>
+              <Text variant="caption" tone="muted" style={{ marginRight: spacing.xs }}>
+                Ordem
+              </Text>
+              {ORDENS.map((ordem) => (
+                <Chip
+                  key={ordem.value}
+                  label={ordem.label}
+                  compact
+                  selected={sort === ordem.value}
+                  tone={sort === ordem.value ? 'primary' : 'neutral'}
+                  onPress={() => setSort(ordem.value)}
+                />
+              ))}
+            </View>
+          }
+          style={{ flex: 1 }}
+        >
+          {characters.length === 0 ? (
+            <EmptyState
+              icon="personagens"
+              title="Nenhum personagem na mesa"
+              description="Os personagens aparecem aqui quando os jogadores os vincularem a esta campanha."
+              actionLabel="Ver campanha"
+              onAction={() => router.push(`/(app)/campanhas/${campaignId}`)}
+            />
+          ) : (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {characters.map((character) => (
+                <View key={character.id} style={{ flexBasis: 360, flexGrow: 1, maxWidth: '100%' }}>
+                  <CharacterStatusRow
+                    character={character}
+                    onPress={() => router.push(`/(app)/personagens/${character.id}`)}
+                  />
+                </View>
+              ))}
+            </View>
+          )}
+        </Regiao>
+
+        <Regiao titulo="Iniciativa e condições" style={{ width: 400 }}>
+          <View style={{ gap: spacing.lg }}>
+            <CombatControl campaignId={campaignId} />
+
+            <View style={{ gap: spacing.sm }}>
+              <Text variant="caption" tone="secondary">
+                Condições ativas · {summary.conditions}
+              </Text>
+              {comCondicao.length === 0 ? (
+                <Text variant="small" tone="muted">
+                  Ninguém sob efeito de condição.
+                </Text>
+              ) : (
+                comCondicao.map((character) => (
+                  <View
+                    key={character.id}
+                    style={{
+                      gap: spacing.xs,
+                      paddingBottom: spacing.sm,
+                      borderBottomWidth: stroke.hairline,
+                      borderBottomColor: colors.border,
+                    }}
+                  >
+                    <Text variant="smallStrong" numberOfLines={1}>
+                      {character.name}
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+                      {character.conditions.map((condition) => (
+                        <Chip
+                          key={condition.id}
+                          label={condition.name}
+                          compact
+                          tone={condition.is_incapacitating ? 'danger' : 'warning'}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+          </View>
+        </Regiao>
+      </View>
+    );
+  }
 
   return (
     <View style={{ gap: spacing.lg }}>
@@ -221,6 +349,74 @@ function SummaryTile({
       <Text variant="numeric" style={{ color, fontSize: 24 }}>
         {value}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * Uma região do escudo: placa com cabeçalho fixo e corpo que rola sozinho.
+ *
+ * Exportada porque a mesa de controle usa a mesma moldura — as duas abas
+ * precisam ter a mesma cara para o mestre não reaprender a tela ao alternar.
+ */
+export function Regiao({
+  titulo,
+  resumo,
+  direita,
+  children,
+  style,
+  rolar = true,
+}: {
+  titulo: string;
+  resumo?: React.ReactNode;
+  direita?: React.ReactNode;
+  children: React.ReactNode;
+  style?: object;
+  rolar?: boolean;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <View
+      style={[
+        {
+          minHeight: 0,
+          backgroundColor: colors.surface,
+          borderWidth: stroke.hairline,
+          borderColor: colors.border,
+          borderRadius: radius.lg,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.md,
+          paddingVertical: spacing.sm,
+          paddingHorizontal: spacing.md,
+          borderBottomWidth: stroke.hairline,
+          borderBottomColor: colors.border,
+          backgroundColor: colors.surfaceAlt,
+          minHeight: 48,
+        }}
+      >
+        <Text variant="caption" tone="gold" style={{ fontSize: 13 }}>
+          {titulo}
+        </Text>
+        {resumo ? <View style={{ flexShrink: 1 }}>{resumo}</View> : null}
+        <View style={{ flex: 1 }} />
+        {direita}
+      </View>
+      {rolar ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: spacing.md }}>
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
+      )}
     </View>
   );
 }

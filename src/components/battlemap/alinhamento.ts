@@ -25,7 +25,7 @@ export type Alinhamento = {
 
 /** O que a API aceita de lado de cada grade. */
 export const MENOR_GRADE = 5;
-export const MAIOR_GRADE = 100;
+export const MAIOR_GRADE = 400;
 
 /**
  * Quanto de um quadrado cortado na borda precisa estar na imagem para ele

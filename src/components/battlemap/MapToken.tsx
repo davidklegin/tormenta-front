@@ -4,13 +4,15 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import { Image } from 'expo-image';
 import { Text } from '@/components/ui';
 import { useTheme } from '@/theme';
-import type { BattleMapToken } from '@/api/types';
+import type { BattleMapToken, TokenEffect } from '@/api/types';
 
 type Props = {
   token: BattleMapToken;
   ladoDoQuadrado: number;
   podeMover: boolean;
   selecionado: boolean;
+  /** Efeitos ativos: borda mais grossa e o rótulo com o nome (ou a contagem). */
+  efeitos?: TokenEffect[];
   /** Id da peça que o dedo está arrastando agora; -1 quando nenhuma. */
   idArrastado: SharedValue<number>;
   arrastoX: SharedValue<number>;
@@ -34,6 +36,7 @@ function MapTokenBase({
   ladoDoQuadrado,
   podeMover,
   selecionado,
+  efeitos,
   idArrastado,
   arrastoX,
   arrastoY,
@@ -57,7 +60,18 @@ function MapTokenBase({
     };
   });
 
-  const contorno = selecionado ? colors.accent : podeMover ? colors.primary : colors.border;
+  const qtdEfeitos = efeitos?.length ?? 0;
+  const soBuff = qtdEfeitos > 0 && efeitos!.every((e) => e.is_buff !== false && !temPenalidade(e));
+  const corDoEfeito = soBuff ? colors.success : colors.warning;
+  const contorno = selecionado
+    ? colors.accent
+    : qtdEfeitos > 0
+      ? corDoEfeito
+      : podeMover
+        ? colors.primary
+        : colors.border;
+  const rotuloDoEfeito =
+    qtdEfeitos === 1 ? efeitos![0]!.name : qtdEfeitos > 1 ? `${qtdEfeitos} efeitos ativos` : null;
 
   return (
       <Animated.View
@@ -71,7 +85,12 @@ function MapTokenBase({
             {
               borderColor: contorno,
               backgroundColor: colors.surface,
-              borderWidth: selecionado ? 3 : 2,
+              borderWidth: selecionado || qtdEfeitos > 0 ? 4 : 2,
+              // Objeto de cenário (baú, porta…) é desenho recortado, não
+              // retrato: sem moldura nem fundo, só o contorno quando selecionado.
+              ...(token.entity_type === 'prop' && !selecionado && qtdEfeitos === 0
+                ? { borderWidth: 0, backgroundColor: 'transparent' }
+                : null),
               // A peça escondida existe só na tela do mestre; o quadriculado
               // não cabe aqui, então ela vai translúcida.
               opacity: token.visible ? 1 : 0.55,
@@ -79,7 +98,11 @@ function MapTokenBase({
           ]}
         >
           {token.image_url ? (
-            <Image source={{ uri: token.image_url }} style={styles.retrato} contentFit="cover" />
+            <Image
+              source={{ uri: token.image_url }}
+              style={styles.retrato}
+              contentFit={token.entity_type === 'prop' ? 'contain' : 'cover'}
+            />
           ) : (
             <View style={[styles.retrato, styles.iniciais, { backgroundColor: colors.surfaceAlt }]}>
               <Text variant="caption" tone="secondary" style={{ fontSize: Math.min(16, lado / 3) }}>
@@ -89,7 +112,17 @@ function MapTokenBase({
           )}
         </View>
 
-        {(token.conditions?.length ?? 0) > 0 && (
+        {rotuloDoEfeito && (
+          <View
+            style={[styles.efeito, { backgroundColor: corDoEfeito, borderColor: colors.surface }]}
+          >
+            <Text variant="caption" numberOfLines={1} style={{ fontSize: 9, color: '#fff' }}>
+              {rotuloDoEfeito}
+            </Text>
+          </View>
+        )}
+
+        {!rotuloDoEfeito && (token.conditions?.length ?? 0) > 0 && (
           <View
             style={[styles.selo, { backgroundColor: colors.warningFill, borderColor: colors.warning }]}
           >
@@ -108,6 +141,10 @@ function MapTokenBase({
   );
 }
 
+
+function temPenalidade(efeito: TokenEffect): boolean {
+  return Object.values(efeito.mods ?? {}).some((v) => (v ?? 0) < 0);
+}
 
 function iniciais(nome: string): string {
   const partes = nome.trim().split(/\s+/).filter(Boolean);
@@ -150,6 +187,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  efeito: {
+    position: 'absolute',
+    top: -14,
+    left: -10,
+    right: -10,
+    paddingHorizontal: 3,
+    borderRadius: 3,
+    borderWidth: 1,
+    alignItems: 'center',
   },
   nome: {
     position: 'absolute',

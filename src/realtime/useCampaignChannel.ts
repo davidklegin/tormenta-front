@@ -124,6 +124,8 @@ export function useCampaignChannel(campaignId: number | null | undefined, enable
           conditions: event.conditions,
         }));
         queryClient.invalidateQueries({ queryKey: ['character', event.character_id], exact: false });
+        // As peças do tabuleiro levam os efeitos da ficha (borda e pop-up).
+        queryClient.invalidateQueries({ queryKey: ['battlemap', campaignId] });
       });
 
       channel.listen('.character.resources.updated', (event: ResourcesUpdatedEvent) => {
