@@ -860,18 +860,19 @@ export function BattleMapCanvas({
   );
 
   /**
-   * A peça cujo alcance aparece no chão: a que o dedo leva ou, no modo Mover,
-   * a que está selecionada à espera do toque no destino. Só de quem pode
+   * A peça cujo alcance aparece no chão: só a que o dedo está levando. Tocar
+   * na peça para selecioná-la não pinta mais a área em volta (pedido de
+   * 2026-11-29: "remova essa área"). Só de quem pode
    * movê-la — o alcance do dragão é conta do mestre, não do jogador.
    */
   const pecaDoAlcance = useMemo(() => {
-    const id = pecaEmMovimento ?? (modo === 'navegar' ? tokenSelecionado : null);
+    const id = pecaEmMovimento;
     const peca = id === null ? undefined : battleMap.tokens.find((t) => t.id === id);
 
     if (!peca || !podeMover(peca) || !peca.displacement) return null;
 
     return peca;
-  }, [pecaEmMovimento, modo, tokenSelecionado, battleMap.tokens, podeMover]);
+  }, [pecaEmMovimento, battleMap.tokens, podeMover]);
 
   const alcance = useMemo(
     () =>
