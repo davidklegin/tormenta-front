@@ -112,7 +112,7 @@ export function StageControl({
   const { isDesktop, height } = useResponsive();
 
   const stage = useStage(campaignId);
-  const { show, clear, telaCheia, publishLive } = useStageControls(campaignId);
+  const { show, clear, telaCheia, tabuleiro, publishLive } = useStageControls(campaignId);
 
   const [fonte, setFonte] = useState<Fonte>('acervo');
   const [aviso, setAviso] = useState<string | null>(null);
@@ -134,6 +134,7 @@ export function StageControl({
     });
   const noAr = stage.data?.poster ?? null;
   const ampliada = stage.data?.image_fullscreen ?? false;
+  const noBoard = stage.data?.on_board ?? false;
 
   /**
    * Qual linha está esperando o servidor.
@@ -225,6 +226,22 @@ export function StageControl({
                 }
                 loading={telaCheia.isPending}
                 onPress={() => telaCheia.mutate(!ampliada)}
+                fullWidth
+              />
+            ) : null}
+
+            {/* O que está no ar também por cima do tabuleiro, para todos
+                (pedido de 2026-11-29): modal de 95% da tela. */}
+            {noAr && !noTabuleiro ? (
+              <Button
+                label={noBoard ? 'Tirar do tabuleiro' : 'Mostrar no tabuleiro'}
+                variant={noBoard ? 'primary' : 'secondary'}
+                size="sm"
+                icon={
+                  <Icon name="palco" size={16} color={noBoard ? colors.onPrimary : colors.textMuted} />
+                }
+                loading={tabuleiro.isPending}
+                onPress={() => tabuleiro.mutate(!noBoard)}
                 fullWidth
               />
             ) : null}
