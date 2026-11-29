@@ -1254,6 +1254,8 @@ export type StageState = {
    * checar as duas coisas.
    */
   image_fullscreen: boolean;
+  /** O cartaz aberto num modal por cima do tabuleiro. */
+  on_board: boolean;
   source: { type: string; id: number | null } | null;
   shown_by: { id: number; name: string; nickname: string | null } | null;
   shown_at: string | null;
@@ -1268,6 +1270,9 @@ export type StageSource =
   | { source: 'catalog_power'; id: number }
   | { source: 'catalog_item'; id: number }
   | { source: 'sheet'; kind: ShowcaseKind; character_id: number; id: number };
+
+/** O que o PUT /stage recebe: a fonte e, a partir do tabuleiro, `on_board`. */
+export type StageShowPayload = StageSource & { on_board?: boolean };
 
 // ------------------------------------------------------ exibir aos outros
 

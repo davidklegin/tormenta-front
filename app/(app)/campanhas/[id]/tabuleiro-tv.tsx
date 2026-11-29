@@ -8,6 +8,7 @@ import { InitiativeTracker } from '@/components/combat';
 import { useBattleMapDaMesa } from '@/hooks/useBattleMap';
 import { useCampaign } from '@/hooks/useCampaigns';
 import { useCombat } from '@/hooks/useCombat';
+import { PalcoNoTabuleiro } from '@/components/stage';
 import { useCampaignChannel } from '@/realtime/useCampaignChannel';
 import { radius, spacing, stroke, useResponsive, useTheme } from '@/theme';
 
@@ -195,6 +196,8 @@ export default function TabuleiroTvScreen() {
           ) : null}
         </View>
       ) : null}
+
+      <PalcoNoTabuleiro campaignId={campaignId} ehMestre={false} />
     </Pressable>
   );
 }

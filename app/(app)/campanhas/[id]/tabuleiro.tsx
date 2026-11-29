@@ -26,6 +26,7 @@ import { useBattleMap, useBattleMapControls, useMoveToken, useUndoToken } from '
 import { useCombat, useCombatControls } from '@/hooks/useCombat';
 import { useReference } from '@/hooks/useReference';
 import { useStageItems } from '@/hooks/useStage';
+import { EscolherDoPalco, PalcoNoTabuleiro } from '@/components/stage';
 import { useCampaignChannel } from '@/realtime/useCampaignChannel';
 import { spacing, useResponsive, useTheme } from '@/theme';
 import { ApiError } from '@/api';
@@ -104,6 +105,7 @@ export default function TabuleiroScreen() {
   // `is_master` da campanha responde outra pergunta. Usar o papel aqui
   // ofereceria controles que a API devolveria 403.
   const ehMestre = mapa?.is_master_view ?? false;
+  const [escolhendoPalco, setEscolhendoPalco] = useState(false);
 
   const minhas = useMemo(
     () => fichasDaMesa.data?.filter((f) => f.is_owner) ?? [],
@@ -479,6 +481,21 @@ export default function TabuleiroScreen() {
           </Pressable>
         ) : null}
 
+        {ehMestre ? (
+          <Pressable
+            onPress={() => setEscolhendoPalco(true)}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Mostrar algo do palco no tabuleiro"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xxs }}
+          >
+            <Icon name="palco" size={16} color={colors.textMuted} />
+            <Text variant="caption" tone="muted">
+              Palco
+            </Text>
+          </Pressable>
+        ) : null}
+
         {mapa?.state === 'active' && <Chip label="Em combate" tone="danger" compact />}
         {mapa?.state === 'preparing' && <Chip label="Preparando" tone="warning" compact />}
         {mapa?.state === 'paused' && <Chip label="Pausado" tone="neutral" compact />}
@@ -810,6 +827,16 @@ export default function TabuleiroScreen() {
             setPainelAberto(false);
             setAlinhando(true);
           }}
+        />
+      )}
+
+      <PalcoNoTabuleiro campaignId={campaignId} ehMestre={ehMestre} />
+
+      {ehMestre && (
+        <EscolherDoPalco
+          campaignId={campaignId}
+          visible={escolhendoPalco}
+          onClose={() => setEscolhendoPalco(false)}
         />
       )}
 

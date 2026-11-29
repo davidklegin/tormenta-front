@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { stageApi } from '@/api';
-import type { StageItem, StageItemKind, StageSource, StageState } from '@/api/types';
+import type { StageItem, StageItemKind, StageShowPayload, StageState } from '@/api/types';
 import { useSessionStore } from '@/store/session';
 import { campaignKeys } from './useCampaigns';
 
@@ -99,7 +99,7 @@ export function useStageControls(campaignId: number) {
   };
 
   const show = useMutation({
-    mutationFn: (source: StageSource) => stageApi.show(campaignId, source),
+    mutationFn: (source: StageShowPayload) => stageApi.show(campaignId, source),
     onSuccess: aplicar,
   });
 
@@ -120,6 +120,11 @@ export function useStageControls(campaignId: number) {
     onSuccess: aplicar,
   });
 
+  const tabuleiro = useMutation({
+    mutationFn: (ligado: boolean) => stageApi.board(campaignId, ligado),
+    onSuccess: aplicar,
+  });
+
   const publishLive = useMutation({
     mutationFn: () => stageApi.publishLive(campaignId),
     onSuccess: () => {
@@ -128,5 +133,5 @@ export function useStageControls(campaignId: number) {
     },
   });
 
-  return { show, clear, telaCheia, publishLive };
+  return { show, clear, telaCheia, tabuleiro, publishLive };
 }

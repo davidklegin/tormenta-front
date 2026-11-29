@@ -7,6 +7,7 @@ import type {
   StageItemKind,
   StageState,
   StageSource,
+  StageShowPayload,
 } from '../types';
 
 /**
@@ -82,7 +83,7 @@ export const stageApi = {
   state: (campaignId: number) =>
     apiRequest<Envelope<StageState>>(`/campaigns/${campaignId}/stage`).then((r) => r.data),
 
-  show: (campaignId: number, source: StageSource) =>
+  show: (campaignId: number, source: StageShowPayload) =>
     apiRequest<Envelope<StageState>>(`/campaigns/${campaignId}/stage`, {
       method: 'PUT',
       body: source,
@@ -104,6 +105,13 @@ export const stageApi = {
     apiRequest<Envelope<StageState>>(`/campaigns/${campaignId}/stage/fullscreen`, {
       method: 'PATCH',
       body: { fullscreen },
+    }).then((r) => r.data),
+
+  /** Abre (ou fecha) o que está no ar num modal por cima do tabuleiro. */
+  board: (campaignId: number, onBoard: boolean) =>
+    apiRequest<Envelope<StageState>>(`/campaigns/${campaignId}/stage/board`, {
+      method: 'PATCH',
+      body: { on_board: onBoard },
     }).then((r) => r.data),
 
   /** Manda para as anotações da campanha o que está no ar agora. */

@@ -96,7 +96,18 @@ function chaveDaFonte(source: StageSource): string {
  * projeção: uma prévia aproximada seria pior que nenhuma — o mestre só
  * descobriria a diferença pela cara dos jogadores.
  */
-export function StageControl({ campaignId, escudo = false }: { campaignId: number; escudo?: boolean }) {
+export function StageControl({
+  campaignId,
+  escudo = false,
+  noTabuleiro = false,
+  onExibido,
+}: {
+  campaignId: number;
+  escudo?: boolean;
+  /** Aberta do tabuleiro: o que for exibido abre por cima do mapa. */
+  noTabuleiro?: boolean;
+  onExibido?: () => void;
+}) {
   const { colors } = useTheme();
   const { isDesktop, height } = useResponsive();
 
@@ -117,7 +128,10 @@ export function StageControl({ campaignId, escudo = false }: { campaignId: numbe
   const [previaAberta, setPreviaAberta] = useState(false);
   const mostrarPrevia = isDesktop || previaAberta;
 
-  const exibir = (source: StageSource) => show.mutate(source);
+  const exibir = (source: StageSource) =>
+    show.mutate(noTabuleiro ? { ...source, on_board: true } : source, {
+      onSuccess: () => onExibido?.(),
+    });
   const noAr = stage.data?.poster ?? null;
   const ampliada = stage.data?.image_fullscreen ?? false;
 
