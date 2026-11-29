@@ -28,6 +28,7 @@ import { radius, spacing, stroke, useResponsive, useTheme } from '@/theme';
 import { iconeDoAnexo } from '@/utils/arquivo';
 import { contemTermo, normalizar } from '@/utils/texto';
 import { Regiao } from '@/components/campaign/MasterDashboardPanel';
+import { CharacterSheetModal } from '@/components/character/CharacterSheetModal';
 import { StageItemForm } from './StageItemForm';
 import { StagePosterView } from './StagePosterView';
 
@@ -1355,6 +1356,7 @@ function FonteFichas({
 }) {
   const personagens = useCampaignCharacters(campaignId);
   const [escolhido, setEscolhido] = useState<number | null>(null);
+  const [fichaAberta, setFichaAberta] = useState<number | null>(null);
 
   const ficha = useCharacter(escolhido);
   const lista = personagens.data ?? [];
@@ -1383,10 +1385,38 @@ function FonteFichas({
             compact
             selected={escolhido === personagem.id}
             tone={escolhido === personagem.id ? 'primary' : 'neutral'}
-            onPress={() => setEscolhido(escolhido === personagem.id ? null : personagem.id)}
+            onPress={() => {
+              // Tocar no personagem abre a ficha inteira num modal (pedido de
+              // 2026-11-29) e deixa a lista do que exibir dele logo abaixo.
+              setEscolhido(personagem.id);
+              setFichaAberta(personagem.id);
+            }}
           />
         ))}
       </View>
+
+      {escolhido !== null ? (
+        <Button
+          label="Abrir a ficha"
+          variant="secondary"
+          size="sm"
+          icon={<Icon name="personagens" size={16} />}
+          onPress={() => setFichaAberta(escolhido)}
+        />
+      ) : null}
+
+      {fichaAberta !== null ? (
+        <CharacterSheetModal
+          visible
+          characterId={fichaAberta}
+          fichas={lista.map((p) => ({ id: p.id, name: p.name }))}
+          onTrocarFicha={(id) => {
+            setFichaAberta(id);
+            setEscolhido(id);
+          }}
+          onClose={() => setFichaAberta(null)}
+        />
+      ) : null}
 
       {escolhido === null ? (
         <Text variant="small" tone="muted">
