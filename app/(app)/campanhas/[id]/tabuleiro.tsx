@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CampaignChrome } from '@/components/layout';
 import { Chip, ErrorState, Icon, Loading, Screen, Text } from '@/components/ui';
 import {
   BattleMapCanvas,
+  BoardLayout,
+  cabeOArranjoDoEstilo,
   BattleMapToolbar,
   MapCalibrator,
   MasterBoardSheet,
@@ -61,8 +63,9 @@ export default function TabuleiroScreen() {
 }
 
 function TabuleiroConteudo() {
-  const { colors } = useTheme();
+  const { colors, styleDef } = useTheme();
   const { isPhone } = useResponsive();
+  const { width: larguraDaJanela } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   const params = useLocalSearchParams<{ id: string }>();
@@ -122,10 +125,7 @@ function TabuleiroConteudo() {
   const ehMestre = mapa?.is_master_view ?? false;
   const [escolhendoPalco, setEscolhendoPalco] = useState(false);
 
-  const minhas = useMemo(
-    () => fichasDaMesa.data?.filter((f) => f.is_owner) ?? [],
-    [fichasDaMesa.data]
-  );
+  const minhas = useMemo(() => fichasDaMesa.data?.filter((f) => f.is_owner) ?? [], [fichasDaMesa.data]);
 
   const minhasFichas = useMemo(() => minhas.map((f) => f.id), [minhas]);
 
@@ -404,7 +404,15 @@ function TabuleiroConteudo() {
   if (tabuleiro.error instanceof ApiError && tabuleiro.error.isForbidden) {
     return (
       <Screen constrained={false}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm }}>
+        <View
+          style={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: spacing.xl,
+            gap: spacing.sm,
+          }}
+        >
           <Icon name="jogadores" size={48} color={colors.textSubtle} />
           <Text variant="heading" tone="secondary" center>
             O tabuleiro é de quem está na mesa
@@ -444,6 +452,399 @@ function TabuleiroConteudo() {
     );
   }
 
+  // Os blocos da tela, montados uma vez. O arranjo de sempre (abaixo) e os
+  // arranjos dos estilos visuais (`BoardLayout`) usam exatamente os mesmos:
+  // o que muda de um estilo para outro é só onde cada bloco mora.
+  const pecasEl =
+    ehMestre && mapa?.id ? (
+      <MasterTokenSidebar
+        tokens={mapa.tokens ?? []}
+        areas={mapa.area_effects ?? []}
+        nevoas={mapa.fog_regions ?? []}
+        entries={ordem?.entries ?? []}
+        fichas={fichasDaMesa.data ?? []}
+        conditions={condicoesDoLivro}
+        selecionado={selecionado}
+        aberta={pecasAbertas}
+        compacto={isPhone}
+        onAlternar={() => setPecasAbertas((atual) => !atual)}
+        onSelecionar={setSelecionado}
+        onEsconder={(token) =>
+          controles.ajustarToken.mutate({
+            tokenId: token.id,
+            dados: { is_visible: !token.visible },
+          })
+        }
+        onTamanho={(token, tamanho) =>
+          controles.ajustarToken.mutate({
+            tokenId: token.id,
+            dados: { size: tamanho },
+          })
+        }
+        onRemover={(token) => {
+          controles.removerToken.mutate(token.id);
+          setSelecionado(null);
+        }}
+        onRemoverArea={(efeitoId) => controles.removerArea.mutate(efeitoId)}
+        onRemoverNevoa={(indice) =>
+          controles.salvarNevoa.mutate((mapa.fog_regions ?? []).filter((_, i) => i !== indice))
+        }
+        onDestacarNevoa={setNevoaDestacada}
+        onAbrirCondicoes={(entry) => setCondicoesDe(entry.id)}
+        onAbrirFicha={(entry) => setFichaDe(entry.id)}
+      />
+    ) : null;
+
+  const mapaEl = mapa?.id ? (
+    <BattleMapCanvas
+      battleMap={mapa}
+      minhasFichas={minhasFichas}
+      ehMestre={ehMestre}
+      modo={modo}
+      tokenSelecionado={selecionado}
+      onSelecionarToken={aoSelecionarToken}
+      onMoverToken={aoMover}
+      onPintarNevoa={(regiao) => controles.salvarNevoa.mutate([...(mapa.fog_regions ?? []), regiao])}
+      onRemoverNevoa={(indice) =>
+        controles.salvarNevoa.mutate((mapa.fog_regions ?? []).filter((_, i) => i !== indice))
+      }
+      nevoaDestacada={nevoaDestacada}
+      onMarcarArea={aoMarcarArea}
+      onRemoverArea={(efeitoId) => controles.removerArea.mutate(efeitoId)}
+      pedidoDeCentralizar={pedidoDeCentralizar}
+      efeitosDasPecas={efeitosDasPecas}
+    />
+  ) : (
+    <Cortina ehMestre={ehMestre} onAbrirPainel={() => setPainelAberto(true)} />
+  );
+
+  // O que pesa sobre a peça tocada: um cartão ao lado, sobre o mapa.
+  const efeitosEl =
+    tokenSelecionado && efeitosDoSelecionado ? (
+      <View
+        style={{
+          position: 'absolute',
+          top: spacing.sm,
+          right: spacing.sm,
+          width: 260,
+          maxWidth: '80%',
+          maxHeight: '70%',
+          padding: spacing.sm,
+          gap: spacing.xs,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          zIndex: 50,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+            {tokenSelecionado.name}
+          </Text>
+          <Pressable
+            onPress={() => setEfeitosFechados(tokenSelecionado.id)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar efeitos ativos"
+          >
+            <Text tone="muted">✕</Text>
+          </Pressable>
+        </View>
+        <Text variant="caption" tone="secondary" uppercase>
+          {efeitosDoSelecionado.length === 1
+            ? 'Efeito ativo'
+            : `${efeitosDoSelecionado.length} efeitos ativos`}
+        </Text>
+        {efeitosDoSelecionado.map((efeito) => {
+          const mods = resumirModificadores(efeito.mods ?? null);
+
+          return (
+            <View key={efeito.id} style={{ gap: 2 }}>
+              <Text variant="bodyStrong">{efeito.name}</Text>
+              {mods ? <Text variant="small">{mods}</Text> : null}
+              {efeito.duration ? (
+                <Text variant="small" tone="muted">
+                  Duração: {efeito.duration}
+                </Text>
+              ) : null}
+              {efeito.description ? (
+                <Text variant="small" tone="muted" numberOfLines={3}>
+                  {efeito.description}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+    ) : null;
+
+  /*
+    A ficha da criatura flutua sobre o mapa, e não na coluna: ela abre
+    sozinha quando a vez vira para um NPC, e empurrando a lista de peças
+    para baixo tiraria da tela justamente o que o mestre estava lendo.
+  */
+  const npcEl =
+    ehMestre && entradaDaFicha ? (
+      <NPCStatSheet
+        entry={entradaDaFicha}
+        item={pecaDaFicha}
+        conditions={condicoesDoLivro}
+        onClose={() => setFichaDe(null)}
+        onUpdateStats={aoAtualizarStats}
+      />
+    ) : null;
+
+  const filaEl = ordem?.active ? (
+    <CombatSidebar
+      combat={ordem}
+      isMaster={ehMestre}
+      conditions={condicoesDoLivro}
+      compacto={isPhone}
+      minhasFichas={minhasFichas}
+      onNextTurn={aoProximoTurno}
+      onPreviousTurn={() => combatControls.anterior.mutate()}
+      onReorder={(ids) => combatControls.reordenar.mutate(ids)}
+      onOpenConditions={(entry) => setCondicoesDe(entry.id)}
+      onRemoveCondition={aoRemoverCondicao}
+      onOpenPortrait={(entry) => setRetrato({ nome: entry.name, imagem: entry.avatar_url })}
+      onOpenSheet={(entry) => {
+        /* A linha de um personagem abre a ficha dele, seja de quem
+           for. A de uma criatura abre a ficha do NPC para o mestre;
+           para o jogador, que não pode lê-la, o rosto ampliado. */
+        if (entry.character_id !== null) {
+          setFichaAberta(entry.character_id);
+
+          return;
+        }
+
+        if (!ehMestre) {
+          setRetrato({ nome: entry.name, imagem: entry.avatar_url });
+
+          return;
+        }
+
+        setFichaDe(entry.id);
+      }}
+    />
+  ) : null;
+
+  /*
+    Bater na peça, e não na lista.
+    Com oito criaturas em cena, achar o goblin certo é mais rápido pelo
+    mapa — ele está onde o jogador apontou — do que relendo nomes iguais na
+    fila. Só aparece quando a peça selecionada tem uma linha na iniciativa;
+    um cenário ou um marcador solto não têm PV para perder.
+  */
+  const faixaEl =
+    ehMestre && entradaDoToken ? (
+      <View
+        style={{
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+          backgroundColor: colors.surfaceAlt,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.xs,
+            paddingHorizontal: spacing.md,
+            paddingTop: spacing.xs,
+          }}
+        >
+          <Text variant="caption" tone="gold" numberOfLines={1} style={{ flex: 1 }}>
+            {entradaDoToken.name}
+          </Text>
+
+          {tokenSelecionado && (
+            <Text variant="caption" tone="muted">
+              {nomeDaCelula(tokenSelecionado.position)}
+            </Text>
+          )}
+
+          <Text variant="caption" tone="muted">
+            {entradaDoToken.current_hp}/{entradaDoToken.max_hp} PV
+            {entradaDoToken.max_mp ? ` · ${entradaDoToken.current_mp ?? 0}/${entradaDoToken.max_mp} PM` : ''}
+          </Text>
+
+          <Pressable
+            onPress={() => setCondicoesDe(entradaDoToken.id)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Aplicar condição em ${entradaDoToken.name}`}
+          >
+            <Icon name="condicao" size={16} color={colors.textMuted} />
+          </Pressable>
+        </View>
+      </View>
+    ) : null;
+
+  const barraEl = mapa?.id ? (
+    <BattleMapToolbar
+      modo={modo}
+      onModo={(proximo) => {
+        setModo(proximo);
+        setSelecionado(null);
+      }}
+      ehMestre={ehMestre}
+      tokenSelecionado={tokenSelecionado}
+      podeMoverSelecionado={podeMoverSelecionado}
+      onDesfazer={() => tokenSelecionado && desfazer.mutate(tokenSelecionado.id)}
+      onRemover={() => {
+        if (!tokenSelecionado) return;
+        controles.removerToken.mutate(tokenSelecionado.id);
+        setSelecionado(null);
+      }}
+      onEsconder={() =>
+        tokenSelecionado &&
+        controles.ajustarToken.mutate({
+          tokenId: tokenSelecionado.id,
+          dados: { is_visible: !tokenSelecionado.visible },
+        })
+      }
+      onTamanho={(tamanho) =>
+        tokenSelecionado &&
+        controles.ajustarToken.mutate({
+          tokenId: tokenSelecionado.id,
+          dados: { size: tamanho },
+        })
+      }
+      onFecharSelecao={() => setSelecionado(null)}
+      onRecentralizar={() => setPedidoDeCentralizar((n) => n + 1)}
+      area={area}
+      onArea={setArea}
+      combateAtivo={combateAtivo}
+      onAbrirPainel={() => setPainelAberto(true)}
+      onAbrirFicha={
+        minhas.length > 0 ? () => setFichaAberta((atual) => atual ?? minhas[0]?.id ?? null) : undefined
+      }
+    />
+  ) : null;
+
+  const modaisEl = (
+    <>
+      <ConditionPicker
+        visible={entradaDasCondicoes !== null}
+        entry={entradaDasCondicoes}
+        conditions={condicoesDoLivro}
+        onClose={() => setCondicoesDe(null)}
+        onApply={(key, duracao) =>
+          entradaDasCondicoes && aoAplicarCondicao(entradaDasCondicoes.id, key, duracao)
+        }
+      />
+
+      {/* A ficha de quem está jogando. Fora do mapa na árvore, como os outros
+          painéis: ela cobre a tela, e nada dentro do tabuleiro depende dela. */}
+      {fichaAberta !== null && (
+        <CharacterSheetModal
+          visible
+          characterId={fichaAberta}
+          fichas={fichasParaAbrir}
+          onTrocarFicha={setFichaAberta}
+          onClose={() => setFichaAberta(null)}
+        />
+      )}
+
+      {retrato && (
+        <RetratoAmpliado nome={retrato.nome} imagem={retrato.imagem} onClose={() => setRetrato(null)} />
+      )}
+
+      {ehMestre && mapa && (
+        <MasterBoardSheet
+          visible={painelAberto}
+          onClose={() => setPainelAberto(false)}
+          campaignId={campaignId}
+          battleMap={mapa}
+          controles={controles}
+          onAlinhar={() => {
+            setPainelAberto(false);
+            setAlinhando(true);
+          }}
+        />
+      )}
+
+      <PalcoNoTabuleiro campaignId={campaignId} ehMestre={ehMestre} />
+
+      {ehMestre && (
+        <EscolherDoPalco
+          campaignId={campaignId}
+          visible={escolhendoPalco}
+          onClose={() => setEscolhendoPalco(false)}
+        />
+      )}
+
+      {ehMestre && mapa?.id && alinhando && (
+        <MapCalibrator battleMap={mapa} controles={controles} onClose={() => setAlinhando(false)} />
+      )}
+    </>
+  );
+
+  const sobreOMapaEl = (
+    <>
+      {efeitosEl}
+      {npcEl ? (
+        <View style={{ position: 'absolute', top: spacing.sm, left: spacing.md, zIndex: 90 }}>{npcEl}</View>
+      ) : null}
+    </>
+  );
+
+  // Estilo visual novo, em tela larga: o arranjo é o do estilo. Cada um diz a
+  // largura de que precisa; abaixo dela vale o arranjo de sempre.
+  if (styleDef.id !== 'atual' && cabeOArranjoDoEstilo(styleDef.id, larguraDaJanela)) {
+    return (
+      <>
+        <BoardLayout
+          estilo={styleDef.id}
+          nome={mapa?.name ?? 'Tabuleiro'}
+          estado={mapa?.state}
+          ehMestre={ehMestre}
+          temMapa={Boolean(mapa?.id)}
+          onTV={() => router.push(`/(app)/campanhas/${campaignId}/tabuleiro-tv`)}
+          onPalco={() => setEscolhendoPalco(true)}
+          mapa={mapaEl}
+          barra={barraEl}
+          pecas={pecasEl}
+          fila={filaEl}
+          faixa={faixaEl}
+          sobreOMapa={sobreOMapaEl}
+          selecionada={tokenSelecionado ?? null}
+          entrada={entradaDoToken ?? null}
+          celula={tokenSelecionado ? nomeDaCelula(tokenSelecionado.position) : null}
+          onCondicoes={ehMestre && entradaDoToken ? () => setCondicoesDe(entradaDoToken.id) : null}
+          onFicha={
+            // A peça de um personagem abre a ficha dele, com ou sem combate —
+            // qualquer ficha da mesa pode ser lida pelos colegas. A da
+            // criatura só existe na ordem do combate, e só para o mestre.
+            tokenSelecionado?.entity_type === 'player_character' && tokenSelecionado.entity_id !== null
+              ? () => setFichaAberta(tokenSelecionado.entity_id)
+              : ehMestre && entradaDoToken
+                ? () => setFichaDe(entradaDoToken.id)
+                : null
+          }
+          onEsconder={
+            ehMestre && tokenSelecionado
+              ? () =>
+                  controles.ajustarToken.mutate({
+                    tokenId: tokenSelecionado.id,
+                    dados: { is_visible: !tokenSelecionado.visible },
+                  })
+              : null
+          }
+          onRemover={
+            ehMestre && tokenSelecionado
+              ? () => {
+                  controles.removerToken.mutate(tokenSelecionado.id);
+                  setSelecionado(null);
+                }
+              : null
+          }
+        />
+        {modaisEl}
+      </>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -528,336 +929,26 @@ function TabuleiroConteudo() {
         e para ele a tela inteira continua sendo o mapa.
       */}
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        {ehMestre && mapa?.id && (
-          <MasterTokenSidebar
-            tokens={mapa.tokens ?? []}
-            areas={mapa.area_effects ?? []}
-            nevoas={mapa.fog_regions ?? []}
-            entries={ordem?.entries ?? []}
-            fichas={fichasDaMesa.data ?? []}
-            conditions={condicoesDoLivro}
-            selecionado={selecionado}
-            aberta={pecasAbertas}
-            compacto={isPhone}
-            onAlternar={() => setPecasAbertas((atual) => !atual)}
-            onSelecionar={setSelecionado}
-            onEsconder={(token) =>
-              controles.ajustarToken.mutate({
-                tokenId: token.id,
-                dados: { is_visible: !token.visible },
-              })
-            }
-            onTamanho={(token, tamanho) =>
-              controles.ajustarToken.mutate({
-                tokenId: token.id,
-                dados: { size: tamanho },
-              })
-            }
-            onRemover={(token) => {
-              controles.removerToken.mutate(token.id);
-              setSelecionado(null);
-            }}
-            onRemoverArea={(efeitoId) => controles.removerArea.mutate(efeitoId)}
-            onRemoverNevoa={(indice) =>
-              controles.salvarNevoa.mutate((mapa.fog_regions ?? []).filter((_, i) => i !== indice))
-            }
-            onDestacarNevoa={setNevoaDestacada}
-            onAbrirCondicoes={(entry) => setCondicoesDe(entry.id)}
-            onAbrirFicha={(entry) => setFichaDe(entry.id)}
-          />
-        )}
+        {pecasEl}
 
         <View style={{ flex: 1 }}>
-          {mapa?.id ? (
-            <BattleMapCanvas
-              battleMap={mapa}
-              minhasFichas={minhasFichas}
-              ehMestre={ehMestre}
-              modo={modo}
-              tokenSelecionado={selecionado}
-              onSelecionarToken={aoSelecionarToken}
-              onMoverToken={aoMover}
-              onPintarNevoa={(regiao) =>
-                controles.salvarNevoa.mutate([...(mapa.fog_regions ?? []), regiao])
-              }
-              onRemoverNevoa={(indice) =>
-                controles.salvarNevoa.mutate((mapa.fog_regions ?? []).filter((_, i) => i !== indice))
-              }
-              nevoaDestacada={nevoaDestacada}
-              onMarcarArea={aoMarcarArea}
-              onRemoverArea={(efeitoId) => controles.removerArea.mutate(efeitoId)}
-              pedidoDeCentralizar={pedidoDeCentralizar}
-              efeitosDasPecas={efeitosDasPecas}
-            />
-          ) : (
-            <Cortina ehMestre={ehMestre} onAbrirPainel={() => setPainelAberto(true)} />
-          )}
+          {mapaEl}
 
-          {/* O que pesa sobre a peça tocada: um cartão ao lado, sobre o mapa. */}
-          {tokenSelecionado && efeitosDoSelecionado && (
-            <View
-              style={{
-                position: 'absolute',
-                top: spacing.sm,
-                right: spacing.sm,
-                width: 260,
-                maxWidth: '80%',
-                maxHeight: '70%',
-                padding: spacing.sm,
-                gap: spacing.xs,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-                zIndex: 50,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
-                  {tokenSelecionado.name}
-                </Text>
-                <Pressable
-                  onPress={() => setEfeitosFechados(tokenSelecionado.id)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Fechar efeitos ativos"
-                >
-                  <Text tone="muted">✕</Text>
-                </Pressable>
-              </View>
-              <Text variant="caption" tone="secondary" uppercase>
-                {efeitosDoSelecionado.length === 1
-                  ? 'Efeito ativo'
-                  : `${efeitosDoSelecionado.length} efeitos ativos`}
-              </Text>
-              {efeitosDoSelecionado.map((efeito) => {
-                const mods = resumirModificadores(efeito.mods ?? null);
+          {sobreOMapaEl}
 
-                return (
-                  <View key={efeito.id} style={{ gap: 2 }}>
-                    <Text variant="bodyStrong">{efeito.name}</Text>
-                    {mods ? <Text variant="small">{mods}</Text> : null}
-                    {efeito.duration ? (
-                      <Text variant="small" tone="muted">
-                        Duração: {efeito.duration}
-                      </Text>
-                    ) : null}
-                    {efeito.description ? (
-                      <Text variant="small" tone="muted" numberOfLines={3}>
-                        {efeito.description}
-                      </Text>
-                    ) : null}
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          {/*
-            A ficha da criatura flutua sobre o mapa, e não na coluna: ela abre
-            sozinha quando a vez vira para um NPC, e empurrando a lista de peças
-            para baixo tiraria da tela justamente o que o mestre estava lendo.
-          */}
-          {ehMestre && entradaDaFicha && (
-            <View style={{ position: 'absolute', top: spacing.sm, left: spacing.md, zIndex: 90 }}>
-              <NPCStatSheet
-                entry={entradaDaFicha}
-                item={pecaDaFicha}
-                conditions={condicoesDoLivro}
-                onClose={() => setFichaDe(null)}
-                onUpdateStats={aoAtualizarStats}
-              />
-            </View>
-          )}
-
-          {ordem?.active && (
+          {filaEl ? (
             <View style={{ position: 'absolute', top: spacing.sm, right: spacing.md, zIndex: 90 }}>
-              <CombatSidebar
-                combat={ordem}
-                isMaster={ehMestre}
-                conditions={condicoesDoLivro}
-                compacto={isPhone}
-                minhasFichas={minhasFichas}
-                onNextTurn={aoProximoTurno}
-                onPreviousTurn={() => combatControls.anterior.mutate()}
-                onReorder={(ids) => combatControls.reordenar.mutate(ids)}
-                onOpenConditions={(entry) => setCondicoesDe(entry.id)}
-                onRemoveCondition={aoRemoverCondicao}
-                onOpenPortrait={(entry) => setRetrato({ nome: entry.name, imagem: entry.avatar_url })}
-                onOpenSheet={(entry) => {
-                  /* A linha de um personagem abre a ficha dele, seja de quem
-                     for. A de uma criatura abre a ficha do NPC para o mestre;
-                     para o jogador, que não pode lê-la, o rosto ampliado. */
-                  if (entry.character_id !== null) {
-                    setFichaAberta(entry.character_id);
-
-                    return;
-                  }
-
-                  if (!ehMestre) {
-                    setRetrato({ nome: entry.name, imagem: entry.avatar_url });
-
-                    return;
-                  }
-
-                  setFichaDe(entry.id);
-                }}
-              />
+              {filaEl}
             </View>
-          )}
+          ) : null}
         </View>
       </View>
 
-      <ConditionPicker
-        visible={entradaDasCondicoes !== null}
-        entry={entradaDasCondicoes}
-        conditions={condicoesDoLivro}
-        onClose={() => setCondicoesDe(null)}
-        onApply={(key, duracao) =>
-          entradaDasCondicoes && aoAplicarCondicao(entradaDasCondicoes.id, key, duracao)
-        }
-      />
+      {faixaEl}
 
-      {/*
-        Bater na peça, e não na lista.
-        Com oito criaturas em cena, achar o goblin certo é mais rápido pelo
-        mapa — ele está onde o jogador apontou — do que relendo nomes iguais na
-        fila. Só aparece quando a peça selecionada tem uma linha na iniciativa;
-        um cenário ou um marcador solto não têm PV para perder.
-      */}
-      {ehMestre && entradaDoToken && (
-        <View
-          style={{
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-            backgroundColor: colors.surfaceAlt,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.xs,
-              paddingHorizontal: spacing.md,
-              paddingTop: spacing.xs,
-            }}
-          >
-            <Text variant="caption" tone="gold" numberOfLines={1} style={{ flex: 1 }}>
-              {entradaDoToken.name}
-            </Text>
+      {barraEl}
 
-            {tokenSelecionado && (
-              <Text variant="caption" tone="muted">
-                {nomeDaCelula(tokenSelecionado.position)}
-              </Text>
-            )}
-
-            <Text variant="caption" tone="muted">
-              {entradaDoToken.current_hp}/{entradaDoToken.max_hp} PV
-              {entradaDoToken.max_mp
-                ? ` · ${entradaDoToken.current_mp ?? 0}/${entradaDoToken.max_mp} PM`
-                : ''}
-            </Text>
-
-            <Pressable
-              onPress={() => setCondicoesDe(entradaDoToken.id)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Aplicar condição em ${entradaDoToken.name}`}
-            >
-              <Icon name="condicao" size={16} color={colors.textMuted} />
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {mapa?.id && (
-        <BattleMapToolbar
-          modo={modo}
-          onModo={(proximo) => {
-            setModo(proximo);
-            setSelecionado(null);
-          }}
-          ehMestre={ehMestre}
-          tokenSelecionado={tokenSelecionado}
-          podeMoverSelecionado={podeMoverSelecionado}
-          onDesfazer={() => tokenSelecionado && desfazer.mutate(tokenSelecionado.id)}
-          onRemover={() => {
-            if (!tokenSelecionado) return;
-            controles.removerToken.mutate(tokenSelecionado.id);
-            setSelecionado(null);
-          }}
-          onEsconder={() =>
-            tokenSelecionado &&
-            controles.ajustarToken.mutate({
-              tokenId: tokenSelecionado.id,
-              dados: { is_visible: !tokenSelecionado.visible },
-            })
-          }
-          onTamanho={(tamanho) =>
-            tokenSelecionado &&
-            controles.ajustarToken.mutate({
-              tokenId: tokenSelecionado.id,
-              dados: { size: tamanho },
-            })
-          }
-          onFecharSelecao={() => setSelecionado(null)}
-          onRecentralizar={() => setPedidoDeCentralizar((n) => n + 1)}
-          area={area}
-          onArea={setArea}
-          combateAtivo={combateAtivo}
-          onAbrirPainel={() => setPainelAberto(true)}
-          onAbrirFicha={
-            minhas.length > 0
-              ? () => setFichaAberta((atual) => atual ?? minhas[0]?.id ?? null)
-              : undefined
-          }
-        />
-      )}
-
-      {/* A ficha de quem está jogando. Fora do mapa na árvore, como os outros
-          painéis: ela cobre a tela, e nada dentro do tabuleiro depende dela. */}
-      {fichaAberta !== null && (
-        <CharacterSheetModal
-          visible
-          characterId={fichaAberta}
-          fichas={fichasParaAbrir}
-          onTrocarFicha={setFichaAberta}
-          onClose={() => setFichaAberta(null)}
-        />
-      )}
-
-      {retrato && (
-        <RetratoAmpliado nome={retrato.nome} imagem={retrato.imagem} onClose={() => setRetrato(null)} />
-      )}
-
-      {ehMestre && mapa && (
-        <MasterBoardSheet
-          visible={painelAberto}
-          onClose={() => setPainelAberto(false)}
-          campaignId={campaignId}
-          battleMap={mapa}
-          controles={controles}
-          onAlinhar={() => {
-            setPainelAberto(false);
-            setAlinhando(true);
-          }}
-        />
-      )}
-
-      <PalcoNoTabuleiro campaignId={campaignId} ehMestre={ehMestre} />
-
-      {ehMestre && (
-        <EscolherDoPalco
-          campaignId={campaignId}
-          visible={escolhendoPalco}
-          onClose={() => setEscolhendoPalco(false)}
-        />
-      )}
-
-      {ehMestre && mapa?.id && alinhando && (
-        <MapCalibrator battleMap={mapa} controles={controles} onClose={() => setAlinhando(false)} />
-      )}
+      {modaisEl}
     </View>
   );
 }
@@ -872,7 +963,15 @@ function Cortina({ ehMestre, onAbrirPainel }: { ehMestre: boolean; onAbrirPainel
   const { colors } = useTheme();
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm }}>
+    <View
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: spacing.xl,
+        gap: spacing.sm,
+      }}
+    >
       <Icon name="mestre" size={48} color={colors.textSubtle} />
       <Text variant="heading" tone="secondary" center>
         Nenhum tabuleiro aberto

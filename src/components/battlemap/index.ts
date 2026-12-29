@@ -11,3 +11,4 @@ export {
   nomeDaColuna,
   nomeDaLinha,
 } from './geometry';
+export { BoardLayout, cabeOArranjoDoEstilo, type BoardLayoutProps } from './BoardLayouts';

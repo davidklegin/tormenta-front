@@ -6,6 +6,7 @@ import { Button, Card, Chip, EmptyState, SegmentedControl, Text } from '@/compon
 import { ResponsiveGrid } from '@/components/layout';
 import { CharacterStatusCard } from '@/components/campaign/CharacterStatusCard';
 import { CharacterStatusRow } from '@/components/campaign/CharacterStatusRow';
+import { MasterDashboardLayout } from '@/components/campaign/MasterDashboardLayouts';
 import { CombatControl } from '@/components/combat';
 import { radius, spacing, stroke, useResponsive, useTheme } from '@/theme';
 
@@ -46,7 +47,7 @@ export function MasterDashboardPanel({
   escudo?: boolean;
 }) {
   const { isDesktop } = useResponsive();
-  const { colors } = useTheme();
+  const { colors, styleDef } = useTheme();
   const [sort, setSort] = useState<SortMode>('hp');
 
   const characters = useMemo(() => {
@@ -76,6 +77,22 @@ export function MasterDashboardPanel({
       conditions: list.reduce((total, character) => total + character.conditions.length, 0),
     };
   }, [dashboard?.characters]);
+
+  // Em tela larga, cada estilo visual monta o painel do seu jeito (ver
+  // MasterDashboardLayouts). O estilo de sempre segue pelo escudo abaixo.
+  if (escudo && styleDef.id !== 'atual') {
+    return (
+      <MasterDashboardLayout
+        estilo={styleDef.id}
+        campaignId={campaignId}
+        characters={characters}
+        summary={summary}
+        sort={sort}
+        onSort={setSort}
+        onOpen={(character) => router.push(`/(app)/personagens/${character.id}`)}
+      />
+    );
+  }
 
   /*
    * O escudo: à esquerda os jogadores, em linhas, duas colunas — os vinte e um

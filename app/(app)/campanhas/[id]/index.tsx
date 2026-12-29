@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,8 +19,9 @@ import {
   Text,
 } from '@/components/ui';
 import { CharacterCard } from '@/components/character/CharacterCard';
+import { CampaignHomeLayout } from '@/components/campaign/CampaignHomeLayouts';
 import { TreasuryCard } from '@/components/campaign/TreasuryCard';
-import { CampaignChrome, PageHeader, ResponsiveGrid } from '@/components/layout';
+import { CampaignChrome, PageHeader, ResponsiveGrid, useInCampaignChrome } from '@/components/layout';
 import {
   useCampaign,
   useCampaignCharacters,
@@ -58,7 +59,10 @@ export default function CampaignScreen() {
 }
 
 function CampaignConteudo() {
-  const { colors } = useTheme();
+  const { colors, styleDef } = useTheme();
+
+  // Dentro da casca (tela larga, estilo novo) a página é montada pelo estilo.
+  const naCasca = useInCampaignChrome();
 
   const params = useLocalSearchParams<{ id: string }>();
   const campaignId = Number(params.id);
@@ -123,6 +127,145 @@ function CampaignConteudo() {
   const data = campaign.data;
   const isMaster = data.is_master;
 
+  // Os blocos que as duas montagens usam (a de sempre, abaixo, e a do estilo
+  // visual): montados uma vez, para a regra de quem vê o quê não se repetir.
+
+  // Visitante do catálogo: lê a mesa inteira, e entra com um toque.
+  const visitanteEl = data.can_join ? (
+    <Card title="Mesa aberta" subtitle="Você está visitando esta campanha">
+      <View style={{ gap: spacing.md }}>
+        <Text variant="small" tone="secondary">
+          Qualquer jogador pode entrar nesta mesa. Participando, você vincula seus personagens, escreve nas
+          anotações e acompanha a sessão ao vivo.
+        </Text>
+        <Button
+          label="Participar da campanha"
+          onPress={() => joinPublic.mutate(campaignId)}
+          loading={joinPublic.isPending}
+          fullWidth
+        />
+      </View>
+    </Card>
+  ) : null;
+
+  const membrosEl = (
+    <Card
+      title="Membros"
+      right={
+        isMaster ? (
+          <Button label="Convidar" size="sm" variant="secondary" onPress={() => setInviteOpen(true)} />
+        ) : undefined
+      }
+    >
+      <View style={{ gap: spacing.sm }}>
+        {(members.data ?? []).map((member) => (
+          <View key={member.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="body" numberOfLines={1}>
+                {member.user?.name ?? '—'}
+              </Text>
+              {member.status === 'invited' ? (
+                <Text variant="caption" tone="warning">
+                  convite pendente
+                </Text>
+              ) : null}
+            </View>
+
+            <Chip label={member.role_label} tone={member.role === 'master' ? 'gold' : 'neutral'} compact />
+
+            {isMaster && member.role !== 'master' ? (
+              <Pressable
+                onPress={() => removeMember.mutate(member.id)}
+                hitSlop={8}
+                accessibilityLabel={`Remover ${member.user?.name ?? 'membro'}`}
+              >
+                <Icon name="remover" size={18} color={colors.textSubtle} />
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+
+        {(members.data ?? []).length === 0 ? (
+          <Text variant="small" tone="muted">
+            Nenhum membro ainda.
+          </Text>
+        ) : null}
+      </View>
+    </Card>
+  );
+
+  const conviteEl = (
+    <Sheet
+      visible={inviteOpen}
+      onClose={() => setInviteOpen(false)}
+      title="Convidar jogador"
+      subtitle="Informe o e-mail de quem já tem conta"
+      footer={
+        <>
+          <Button label="Cancelar" variant="ghost" onPress={() => setInviteOpen(false)} style={{ flex: 1 }} />
+          <Button
+            label="Convidar"
+            onPress={() => invite.mutate(email.trim().toLowerCase())}
+            loading={invite.isPending}
+            style={{ flex: 1 }}
+          />
+        </>
+      }
+    >
+      <Input
+        label="E-mail"
+        value={email}
+        onChangeText={setEmail}
+        error={inviteError ?? undefined}
+        keyboardType="email-address"
+        autoCapitalize="none"
+      />
+      <Text variant="small" tone="muted">
+        Quem ainda não tem conta pode entrar pelo código de convite.
+      </Text>
+    </Sheet>
+  );
+
+  const personagens = characters.data ?? [];
+
+  if (naCasca && styleDef.id !== 'atual') {
+    return (
+      <Screen constrained={false}>
+        <CampaignHomeLayout
+          estilo={styleDef.id}
+          nome={data.name}
+          descricao={data.description ?? null}
+          visitante={visitanteEl}
+          sessao={<ProximaSessao campaignId={campaignId} podeMarcar={isMaster} estilo={{ flex: 1 }} />}
+          palco={
+            data.is_member ? (
+              <PalcoDaSessao
+                campaignId={campaignId}
+                isPlatformMaster={isPlatformMaster}
+                estilo={{ flex: 1 }}
+              />
+            ) : null
+          }
+          tabuleiro={
+            data.is_member ? <TabuleiroDaSessao campaignId={campaignId} estilo={{ flex: 1 }} /> : null
+          }
+          cofre={data.is_member ? <TreasuryCard campaignId={campaignId} /> : null}
+          notas={
+            <NotasDaCampanha
+              campaignId={campaignId}
+              notas={notes.data?.data ?? []}
+              carregando={notes.isLoading}
+            />
+          }
+          membros={membrosEl}
+          personagens={personagens}
+          onPersonagem={(personagem) => router.push(`/(app)/personagens/${personagem.id}`)}
+        />
+        {conviteEl}
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
       <PageHeader
@@ -152,23 +295,7 @@ function CampaignConteudo() {
         }
       />
 
-      {/* Visitante do catálogo: lê a mesa inteira, e entra com um toque. */}
-      {data.can_join ? (
-        <Card title="Mesa aberta" subtitle="Você está visitando esta campanha">
-          <View style={{ gap: spacing.md }}>
-            <Text variant="small" tone="secondary">
-              Qualquer jogador pode entrar nesta mesa. Participando, você vincula seus personagens, escreve
-              nas anotações e acompanha a sessão ao vivo.
-            </Text>
-            <Button
-              label="Participar da campanha"
-              onPress={() => joinPublic.mutate(campaignId)}
-              loading={joinPublic.isPending}
-              fullWidth
-            />
-          </View>
-        </Card>
-      ) : null}
+      {visitanteEl}
 
       {/* Quando a mesa joga abre a tela: é a pergunta que se faz ao abrir a
           campanha, e vale inclusive para o visitante do catálogo — é o dado
@@ -220,84 +347,9 @@ function CampaignConteudo() {
 
       {/* Membros por último: é administração da mesa, consultada de vez
           em quando, e não o que se vem ver aqui. */}
-      <Card
-        title="Membros"
-        right={
-          isMaster ? (
-            <Button label="Convidar" size="sm" variant="secondary" onPress={() => setInviteOpen(true)} />
-          ) : undefined
-        }
-      >
-        <View style={{ gap: spacing.sm }}>
-          {(members.data ?? []).map((member) => (
-            <View key={member.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text variant="body" numberOfLines={1}>
-                  {member.user?.name ?? '—'}
-                </Text>
-                {member.status === 'invited' ? (
-                  <Text variant="caption" tone="warning">
-                    convite pendente
-                  </Text>
-                ) : null}
-              </View>
+      {membrosEl}
 
-              <Chip label={member.role_label} tone={member.role === 'master' ? 'gold' : 'neutral'} compact />
-
-              {isMaster && member.role !== 'master' ? (
-                <Pressable
-                  onPress={() => removeMember.mutate(member.id)}
-                  hitSlop={8}
-                  accessibilityLabel={`Remover ${member.user?.name ?? 'membro'}`}
-                >
-                  <Icon name="remover" size={18} color={colors.textSubtle} />
-                </Pressable>
-              ) : null}
-            </View>
-          ))}
-
-          {(members.data ?? []).length === 0 ? (
-            <Text variant="small" tone="muted">
-              Nenhum membro ainda.
-            </Text>
-          ) : null}
-        </View>
-      </Card>
-
-      <Sheet
-        visible={inviteOpen}
-        onClose={() => setInviteOpen(false)}
-        title="Convidar jogador"
-        subtitle="Informe o e-mail de quem já tem conta"
-        footer={
-          <>
-            <Button
-              label="Cancelar"
-              variant="ghost"
-              onPress={() => setInviteOpen(false)}
-              style={{ flex: 1 }}
-            />
-            <Button
-              label="Convidar"
-              onPress={() => invite.mutate(email.trim().toLowerCase())}
-              loading={invite.isPending}
-              style={{ flex: 1 }}
-            />
-          </>
-        }
-      >
-        <Input
-          label="E-mail"
-          value={email}
-          onChangeText={setEmail}
-          error={inviteError ?? undefined}
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
-        <Text variant="small" tone="muted">
-          Quem ainda não tem conta pode entrar pelo código de convite.
-        </Text>
-      </Sheet>
+      {conviteEl}
     </Screen>
   );
 }
@@ -394,14 +446,22 @@ function NotasDaCampanha({
  * anotações logo abaixo: a resposta cabe em uma linha, e obrigar uma navegação
  * para ler uma linha é o tipo de coisa que faz ninguém conferir.
  */
-function ProximaSessao({ campaignId, podeMarcar }: { campaignId: number; podeMarcar: boolean }) {
+function ProximaSessao({
+  campaignId,
+  podeMarcar,
+  estilo,
+}: {
+  campaignId: number;
+  podeMarcar: boolean;
+  estilo?: StyleProp<ViewStyle>;
+}) {
   const { colors } = useTheme();
 
   const proximas = useNextSession(campaignId);
   const sessao = proximas.data?.[0] ?? null;
 
   return (
-    <Card>
+    <Card style={estilo}>
       <View style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Icon name="campanhas" size={20} color={colors.textMuted} />
@@ -463,9 +523,11 @@ function quando(iso: string): string {
 function PalcoDaSessao({
   campaignId,
   isPlatformMaster,
+  estilo,
 }: {
   campaignId: number;
   isPlatformMaster: boolean;
+  estilo?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
 
@@ -479,7 +541,7 @@ function PalcoDaSessao({
   const noAr = stage.data?.poster ?? null;
 
   return (
-    <Card>
+    <Card style={estilo}>
       <View style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Icon name="mestre" size={20} color={colors.textMuted} />
@@ -524,7 +586,7 @@ function PalcoDaSessao({
  * passada continua montado — que é a pergunta de quem abre o app no dia da
  * sessão seguinte.
  */
-function TabuleiroDaSessao({ campaignId }: { campaignId: number }) {
+function TabuleiroDaSessao({ campaignId, estilo }: { campaignId: number; estilo?: StyleProp<ViewStyle> }) {
   const { colors } = useTheme();
 
   const tabuleiro = useBattleMap(campaignId);
@@ -537,7 +599,7 @@ function TabuleiroDaSessao({ campaignId }: { campaignId: number }) {
   const podeMontar = mapa?.is_master_view ?? false;
 
   return (
-    <Card>
+    <Card style={estilo}>
       <View style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Icon name="pericias" size={20} color={colors.textMuted} />

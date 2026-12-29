@@ -199,10 +199,16 @@ function EmAndamento({ campaignId, combate }: { campaignId: number; combate: Com
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
               {botaoPrincipal}
+              {/* Numa coluna estreita (a região de 400px do escudo) os três
+                  não cabem lado a lado: sem poder quebrar, "Aplicar efeito em
+                  grupo" saía cortado pela borda do card. */}
               <View
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
+                  justifyContent: 'flex-end',
+                  flexWrap: 'wrap',
+                  flexShrink: 1,
                   gap: spacing.sm,
                   marginLeft: 'auto',
                 }}

@@ -1,4 +1,5 @@
-import { RefreshControl, View } from 'react-native';
+import { RefreshControl, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BackButton,
   Button,
@@ -20,6 +21,7 @@ import { usePathname } from 'expo-router';
 import type { Character } from '@/api/types';
 import { CharacterHeader } from './CharacterHeader';
 import { LevelUpSheet } from './LevelUpSheet';
+import { LARGURA_DA_FICHA_POR_ESTILO, SheetLayout } from './SheetLayouts';
 import { SheetTabs } from './SheetTabs';
 
 /**
@@ -36,7 +38,9 @@ export function SheetScreen({
   characterId: number;
   children: (character: Character) => React.ReactNode;
 }) {
-  const { colors } = useTheme();
+  const { colors, styleDef } = useTheme();
+  const { width: larguraDaJanela } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const query = useCharacter(characterId);
   const pathname = usePathname();
 
@@ -76,6 +80,30 @@ export function SheetScreen({
   }
 
   const character = query.data;
+
+  // Estilo visual novo, em tela larga: a moldura é a do estilo (ver
+  // SheetLayouts). O miolo da aba é o mesmo; muda onde moram o retrato, os
+  // números e a troca de aba.
+  if (styleDef.id !== 'atual' && larguraDaJanela >= LARGURA_DA_FICHA_POR_ESTILO) {
+    const podeSubir = character.permissions.can_update && character.level < 20;
+
+    return (
+      <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}>
+        <SheetLayout
+          estilo={styleDef.id}
+          character={character}
+          aba={aba.key}
+          onSubir={podeSubir ? () => setSubindo(true) : null}
+        >
+          {children(character)}
+        </SheetLayout>
+
+        {character.permissions.can_update ? (
+          <LevelUpSheet visible={subindo} onClose={() => setSubindo(false)} character={character} />
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <Screen
