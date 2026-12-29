@@ -39,6 +39,8 @@ const GLYPHS = {
   dinheiro: 'treasure-chest',
   carga: 'sack',
   reserva: 'lock-outline',
+  mapa: 'map-outline',
+  calendario: 'calendar-month-outline',
 
   // Ações
   voltar: 'chevron-left',

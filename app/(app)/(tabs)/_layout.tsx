@@ -38,7 +38,7 @@ const BERCO_ICONE = 28;
 const LINHA_ROTULO = 16;
 
 export default function TabsLayout() {
-  const { colors } = useTheme();
+  const { colors, styleDef } = useTheme();
 
   const insets = useSafeAreaInsets();
   const { width, height } = useResponsive();
@@ -70,7 +70,7 @@ export default function TabsLayout() {
           paddingBottom: insets.bottom + spacing.space1,
         },
         tabBarLabelStyle: {
-          fontFamily: fontFamily.uiStrong,
+          fontFamily: styleDef.fontes?.corpo ?? fontFamily.uiStrong,
           fontWeight: '700',
           fontSize: fontSize.xs,
           lineHeight: LINHA_ROTULO,

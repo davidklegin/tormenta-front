@@ -63,6 +63,23 @@
           /* Sem armazenamento disponível: segue o padrão. */
         }
 
+        /*
+         * Estilo visual escolhido no Perfil (src/theme/styles.ts). Três deles
+         * trazem paleta própria e um fixa a clara; o estilo "atual", ou nada
+         * salvo, deixa valer o tema resolvido acima.
+         */
+        try {
+          var estilo = window.localStorage.getItem('tormenta20.style');
+
+          if (estilo === 'obsidiana' || estilo === 'ardosia' || estilo === 'vitral') {
+            tema = estilo;
+          } else if (estilo === 'pergaminho') {
+            tema = 'light';
+          }
+        } catch (erro) {
+          /* Sem armazenamento disponível: segue o tema. */
+        }
+
         document.documentElement.setAttribute('data-theme', tema);
       })();
     </script>

@@ -15,7 +15,7 @@ import {
   Sheet,
   Text,
 } from '@/components/ui';
-import { PageHeader } from '@/components/layout';
+import { CampaignChrome, PageHeader } from '@/components/layout';
 import { MonthCalendar, chaveDoDia } from '@/components/campaign/MonthCalendar';
 import { useCampaign } from '@/hooks/useCampaigns';
 import { useCampaignSessions, useSessionMutations } from '@/hooks/useCampaignSessions';
@@ -39,7 +39,21 @@ const STATUS: { value: SessionStatus; label: string }[] = [
  * dia escolhido abre a lista abaixo da grade; sem nada escolhido, a lista
  * mostra o mês inteiro, que é o que responde "quando jogamos este mês?".
  */
+/**
+ * A rota só embrulha a tela na casca da campanha, que no estilo padrão e no
+ * celular devolve o conteúdo intacto (ver `CampaignChrome`).
+ */
 export default function CampaignCalendarScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  return (
+    <CampaignChrome campaignId={Number(id)} ativa="calendario">
+      <CampaignCalendarConteudo />
+    </CampaignChrome>
+  );
+}
+
+function CampaignCalendarConteudo() {
   const { colors } = useTheme();
   const { isDesktop } = useResponsive();
 

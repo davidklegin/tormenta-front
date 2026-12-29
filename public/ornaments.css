@@ -83,6 +83,14 @@ body::after {
   opacity: 0.18;
 }
 
+/* Os estilos visuais escuros têm o mesmo halo, na cor de cada um. */
+[data-theme='obsidiana'] body::after,
+[data-theme='ardosia'] body::after,
+[data-theme='vitral'] body::after {
+  background-image: radial-gradient(120% 55% at 50% 0%, var(--glow) 0%, transparent 62%);
+  opacity: 0.18;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) body::after {
     background-image: radial-gradient(120% 55% at 50% 0%, var(--glow) 0%, transparent 62%);

@@ -210,3 +210,147 @@
     color-scheme: dark;
   }
 }
+
+/*
+ * Estilos visuais com paleta própria (src/theme/styles.ts). Vêm depois da
+ * regra do sistema e com :root na frente de propósito: assim empatam em
+ * especificidade com ela e vencem pela ordem — sem isso, num aparelho em modo
+ * escuro a Tempestade Rubra passaria por cima do estilo escolhido.
+ */
+/* Obsidiana */
+:root[data-theme='obsidiana'] {
+  --bg: #0E0D0C;
+  --surface: #171513;
+  --surface-alt: #1F1C19;
+  --border: #2B2723;
+  --text: #EDE6DA;
+  --text-muted: #B5AB9C;
+  --primary: #D8473D;
+  --primary-hover: #EE6257;
+  --primary-contrast: #0E0D0C;
+  --accent: #C9A45C;
+  --accent-soft: #7A6639;
+  --danger: #D8473D;
+  --success: #6FB07C;
+  --info: #7FA8D4;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --surface-hover: #26221E;
+  --border-strong: #7A6F61;
+  --text-subtle: #A39A8C;
+  --on-primary: #0E0D0C;
+  --on-accent: #0E0D0C;
+  --warning: #D9A441;
+  --primary-ink: #F0705F;
+  --accent-ink: #E9C987;
+  --success-ink: #8FCF99;
+  --warning-ink: #E8B45A;
+  --danger-ink: #F0705F;
+  --info-ink: #8FB4D9;
+  --neutral-ink: #B5AB9C;
+  --primary-fill: #3A1512;
+  --accent-fill: #33290F;
+  --success-fill: #152A19;
+  --warning-fill: #33260B;
+  --danger-fill: #3A1512;
+  --info-fill: #14263A;
+  --neutral-fill: #1F1C19;
+  --hp-track: #2B1917;
+  --mp-track: #18222E;
+  --overlay: rgba(4, 3, 3, 0.74);
+  --shade: rgba(0, 0, 0, 0.40);
+  --glow: rgba(216, 71, 61, 0.22);
+
+  color-scheme: dark;
+}
+
+/* Ardósia */
+:root[data-theme='ardosia'] {
+  --bg: #0F1113;
+  --surface: #15181B;
+  --surface-alt: #1C2024;
+  --border: #262B30;
+  --text: #E6E8EA;
+  --text-muted: #A7AFB7;
+  --primary: #F2B544;
+  --primary-hover: #FFC95E;
+  --primary-contrast: #0F1113;
+  --accent: #7CC4FF;
+  --accent-soft: #35546C;
+  --danger: #FF7A66;
+  --success: #6FCF97;
+  --info: #7CC4FF;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --surface-hover: #23282D;
+  --border-strong: #6A747E;
+  --text-subtle: #9BA3AB;
+  --on-primary: #14100A;
+  --on-accent: #0F1113;
+  --warning: #F2B544;
+  --primary-ink: #F2B544;
+  --accent-ink: #8FCDFF;
+  --success-ink: #7FD9A4;
+  --warning-ink: #F2B544;
+  --danger-ink: #FF8A78;
+  --info-ink: #8FCDFF;
+  --neutral-ink: #A7AFB7;
+  --primary-fill: #33270C;
+  --accent-fill: #122838;
+  --success-fill: #11291B;
+  --warning-fill: #33270C;
+  --danger-fill: #3A1814;
+  --info-fill: #122838;
+  --neutral-fill: #1C2024;
+  --hp-track: #2A2415;
+  --mp-track: #16242F;
+  --overlay: rgba(5, 6, 7, 0.74);
+  --shade: rgba(0, 0, 0, 0.40);
+  --glow: rgba(242, 181, 68, 0.10);
+
+  color-scheme: dark;
+}
+
+/* Vitral */
+:root[data-theme='vitral'] {
+  --bg: #0B1220;
+  --surface: #121C30;
+  --surface-alt: #1A2740;
+  --border: #26344F;
+  --text: #EEF2F8;
+  --text-muted: #A9B4C6;
+  --primary: #7FE0D0;
+  --primary-hover: #A2EFE2;
+  --primary-contrast: #0B1220;
+  --accent: #F0C36B;
+  --accent-soft: #6E5A2E;
+  --danger: #FF8A7A;
+  --success: #8BE0A4;
+  --info: #8FB8FF;
+  --shadow: 0 24px 60px rgba(2, 6, 16, 0.55);
+  --surface-hover: #22314F;
+  --border-strong: #667A9E;
+  --text-subtle: #9DA9BD;
+  --on-primary: #0B1220;
+  --on-accent: #0B1220;
+  --warning: #F0C36B;
+  --primary-ink: #7FE0D0;
+  --accent-ink: #F0C36B;
+  --success-ink: #8BE0A4;
+  --warning-ink: #F0C36B;
+  --danger-ink: #FF9A8C;
+  --info-ink: #A3C4FF;
+  --neutral-ink: #A9B4C6;
+  --primary-fill: #113036;
+  --accent-fill: #33290F;
+  --success-fill: #12301F;
+  --warning-fill: #33290F;
+  --danger-fill: #3D1B1C;
+  --info-fill: #16264A;
+  --neutral-fill: #1A2740;
+  --hp-track: #16303A;
+  --mp-track: #1A2A4C;
+  --overlay: rgba(3, 6, 14, 0.74);
+  --shade: rgba(0, 0, 0, 0.38);
+  --glow: rgba(127, 224, 208, 0.16);
+
+  color-scheme: dark;
+}

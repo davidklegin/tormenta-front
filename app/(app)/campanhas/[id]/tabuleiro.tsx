@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
+import { CampaignChrome } from '@/components/layout';
 import { Chip, ErrorState, Icon, Loading, Screen, Text } from '@/components/ui';
 import {
   BattleMapCanvas,
@@ -45,7 +46,21 @@ import { resumirModificadores } from '@/components/combat/CombatBuffPanel';
  * criatura sob a névoa nem chegam ao aparelho de quem não deve vê-las. Aqui só
  * se desenha o que chegou.
  */
+/**
+ * A rota só embrulha a tela na casca da campanha, que no estilo padrão e no
+ * celular devolve o conteúdo intacto (ver `CampaignChrome`).
+ */
 export default function TabuleiroScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  return (
+    <CampaignChrome campaignId={Number(id)} ativa="tabuleiro">
+      <TabuleiroConteudo />
+    </CampaignChrome>
+  );
+}
+
+function TabuleiroConteudo() {
   const { colors } = useTheme();
   const { isPhone } = useResponsive();
   const insets = useSafeAreaInsets();

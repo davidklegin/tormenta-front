@@ -21,7 +21,7 @@ export type ThemeToggleProps = {
  * símbolo muda, que é o que carrega a informação.
  */
 export function ThemeToggle({ showLabel = false, size = 34 }: ThemeToggleProps) {
-  const { colors, isDark, toggle, preference } = useTheme();
+  const { colors, isDark, toggle, preference, paletaFixa } = useTheme();
   const { reduced, ms } = useMotion();
   const [hover, setHover] = useState(false);
 
@@ -41,6 +41,10 @@ export function ThemeToggle({ showLabel = false, size = 34 }: ThemeToggleProps) 
 
   const raio = size * 0.5;
   const astro = size * 0.42;
+
+  // Um estilo visual com paleta própria não tem claro e escuro para alternar:
+  // o selo giraria sem mudar nada, então some. Os hooks acima já rodaram.
+  if (paletaFixa) return null;
 
   const descricao = isDark ? 'Tema escuro, Tempestade Rubra' : 'Tema claro, Pergaminho';
   const acao = isDark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro';

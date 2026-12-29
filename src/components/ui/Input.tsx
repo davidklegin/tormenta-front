@@ -26,7 +26,7 @@ export type InputProps = TextInputProps & {
  * quadro, e essa é exatamente a animação que trava em aparelho modesto.
  */
 export function Input({ label, error, hint, right, containerStyle, style, multiline, ...props }: InputProps) {
-  const { colors } = useTheme();
+  const { colors, styleDef } = useTheme();
   const { reduced, ms } = useMotion();
   const [focused, setFocused] = useState(false);
 
@@ -111,7 +111,7 @@ export function Input({ label, error, hint, right, containerStyle, style, multil
             {
               flex: 1,
               color: colors.text,
-              fontFamily: typography.body.fontFamily,
+              fontFamily: styleDef.fontes?.corpo ?? typography.body.fontFamily,
               fontSize: fontSize.md,
               paddingVertical: spacing.space2,
               textAlignVertical: multiline ? 'top' : 'center',

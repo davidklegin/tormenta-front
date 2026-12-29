@@ -20,7 +20,7 @@ import {
 } from '@/components/ui';
 import { CharacterCard } from '@/components/character/CharacterCard';
 import { TreasuryCard } from '@/components/campaign/TreasuryCard';
-import { PageHeader, ResponsiveGrid } from '@/components/layout';
+import { CampaignChrome, PageHeader, ResponsiveGrid } from '@/components/layout';
 import {
   useCampaign,
   useCampaignCharacters,
@@ -43,7 +43,21 @@ import { radius, spacing, useTheme } from '@/theme';
  * visitante que chegou pelo catálogo. O visitante lê tudo o que é público e
  * tem um único botão a mais: participar.
  */
+/**
+ * A rota só embrulha a tela na casca da campanha, que no estilo padrão e no
+ * celular devolve o conteúdo intacto (ver `CampaignChrome`).
+ */
 export default function CampaignScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  return (
+    <CampaignChrome campaignId={Number(id)} ativa="campanha">
+      <CampaignConteudo />
+    </CampaignChrome>
+  );
+}
+
+function CampaignConteudo() {
   const { colors } = useTheme();
 
   const params = useLocalSearchParams<{ id: string }>();

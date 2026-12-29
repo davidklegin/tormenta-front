@@ -6,6 +6,13 @@ export {
   type ThemeContextValue,
   type ThemePreference,
 } from './ThemeProvider';
+export {
+  styleOrder,
+  visualStyles,
+  type CampaignNav,
+  type StyleDefinition,
+  type VisualStyle,
+} from './styles';
 export { severityColors, tones, vitalColors, type Severity, type Tone, type ToneName } from './colors';
 export { fontFamily, useAppFonts } from './fonts';
 export { duration, easing, nativeDriver, useReducedMotion } from './motion';

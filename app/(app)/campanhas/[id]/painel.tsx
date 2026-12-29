@@ -1,8 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Button, ErrorState, Icon, Loading, Screen, SegmentedControl, Text, type IconName } from '@/components/ui';
-import { PageHeader } from '@/components/layout';
+import {
+  Button,
+  ErrorState,
+  Icon,
+  Loading,
+  Screen,
+  SegmentedControl,
+  Text,
+  type IconName,
+} from '@/components/ui';
+import {
+  CampaignChrome,
+  PageHeader,
+  useCampaignChromeSection,
+  useInCampaignChrome,
+  type CampaignSection,
+} from '@/components/layout';
 import { ConditionsControlPanel } from '@/components/campaign/ConditionsControlPanel';
 import { MasterDashboardPanel } from '@/components/campaign/MasterDashboardPanel';
 import { RealtimeIndicator } from '@/components/campaign/RealtimeIndicator';
@@ -28,9 +43,21 @@ type Aba = 'painel' | 'condicoes' | 'mesa';
 const LARGURA_DO_ESCUDO = 1000;
 
 const ABAS: { value: Aba; titulo: string; dica: string; icone: IconName; tecla: string }[] = [
-  { value: 'painel', titulo: 'Painel da mesa', dica: 'Jogadores, PV e combate', icone: 'jogadores', tecla: '1' },
+  {
+    value: 'painel',
+    titulo: 'Painel da mesa',
+    dica: 'Jogadores, PV e combate',
+    icone: 'jogadores',
+    tecla: '1',
+  },
   { value: 'mesa', titulo: 'Mesa de controle', dica: 'O que vai para a TV', icone: 'palco', tecla: '2' },
-  { value: 'condicoes', titulo: 'Condições', dica: 'Efeitos e temporários da mesa', icone: 'condicao', tecla: '3' },
+  {
+    value: 'condicoes',
+    titulo: 'Condições',
+    dica: 'Efeitos e temporários da mesa',
+    icone: 'condicao',
+    tecla: '3',
+  },
 ];
 
 /**
@@ -54,6 +81,16 @@ const ABAS: { value: Aba; titulo: string; dica: string; icone: IconName; tecla: 
  * é onde ela passou a morar.
  */
 export default function MasterScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  return (
+    <CampaignChrome campaignId={Number(id)} ativa="painel">
+      <MasterConteudo />
+    </CampaignChrome>
+  );
+}
+
+function MasterConteudo() {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const escudo = width >= LARGURA_DO_ESCUDO;
@@ -68,13 +105,35 @@ export default function MasterScreen() {
   // Mexer em ficha alheia é do MASTER da plataforma ou do mestre de uma mesa
   // que ligou "mestre altera PV dos jogadores" — a mesma regra da
   // CharacterPolicy::updateVitals, que é quem vai barrar de verdade.
-  const podeEditarFichas =
-    isPlatformMaster || (dashboard.data?.campaign.master_can_edit_vitals ?? false);
+  const podeEditarFichas = isPlatformMaster || (dashboard.data?.campaign.master_can_edit_vitals ?? false);
 
-  const abaPedida: Aba =
-    params.aba === 'mesa' ? 'mesa' : params.aba === 'condicoes' ? 'condicoes' : 'painel';
-  const [aba, setAba] = useState<Aba>(
-    abaPedida === 'mesa' && !isPlatformMaster ? 'painel' : abaPedida
+  const abaPedida: Aba = params.aba === 'mesa' ? 'mesa' : params.aba === 'condicoes' ? 'condicoes' : 'painel';
+  const [aba, setAba] = useState<Aba>(abaPedida === 'mesa' && !isPlatformMaster ? 'painel' : abaPedida);
+
+  // O endereço pode mudar com a tela já aberta — a casca da campanha troca
+  // `?aba=` sem desmontar nada —, e o estado inicial sozinho não veria.
+  useEffect(() => {
+    setAba(abaPedida === 'mesa' && !isPlatformMaster ? 'painel' : abaPedida);
+  }, [abaPedida, isPlatformMaster]);
+
+  // As três abas são três itens da casca: ela mostra qual está aberta e
+  // troca por aqui, sem navegar.
+  useCampaignChromeSection(
+    aba === 'mesa' ? 'mesa' : aba === 'condicoes' ? 'condicoes' : 'painel',
+    (destino: CampaignSection) => {
+      if (destino === 'painel' || destino === 'condicoes') {
+        setAba(destino);
+
+        return true;
+      }
+      if (destino === 'mesa' && isPlatformMaster) {
+        setAba('mesa');
+
+        return true;
+      }
+
+      return false;
+    }
   );
 
   // Assina o canal privado da campanha: daqui em diante as mudanças de PV, PM,
@@ -126,7 +185,11 @@ export default function MasterScreen() {
     aba === 'mesa' && isPlatformMaster ? (
       <StageControl campaignId={campaignId} escudo={escudo} />
     ) : aba === 'condicoes' ? (
-      <ConditionsControlPanel campaignId={campaignId} dashboard={dashboard.data} editavel={podeEditarFichas} />
+      <ConditionsControlPanel
+        campaignId={campaignId}
+        dashboard={dashboard.data}
+        editavel={podeEditarFichas}
+      />
     ) : (
       <MasterDashboardPanel campaignId={campaignId} dashboard={dashboard.data} escudo={escudo} />
     );
@@ -223,6 +286,9 @@ function BarraDoEscudo({
   comAbas: boolean;
 }) {
   const { colors } = useTheme();
+  // Dentro da casca da campanha (estilos novos, no computador) voltar, abas,
+  // anotações e "Campanha" já estão na navegação dela: repetir aqui era ruído.
+  const naCasca = useInCampaignChrome();
 
   return (
     <View
@@ -240,20 +306,22 @@ function BarraDoEscudo({
         paddingHorizontal: spacing.sm,
       }}
     >
-      <Pressable
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/(tabs)/campanhas'))}
-        accessibilityRole="button"
-        accessibilityLabel="Voltar para Campanhas"
-        style={({ pressed }) => ({
-          padding: spacing.sm,
-          borderRadius: radius.md,
-          backgroundColor: pressed ? colors.surfaceHover : 'transparent',
-        })}
-      >
-        <Icon name="voltar" size={20} color={colors.textMuted} />
-      </Pressable>
+      {naCasca ? null : (
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/(tabs)/campanhas'))}
+          accessibilityRole="button"
+          accessibilityLabel="Voltar para Campanhas"
+          style={({ pressed }) => ({
+            padding: spacing.sm,
+            borderRadius: radius.md,
+            backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+          })}
+        >
+          <Icon name="voltar" size={20} color={colors.textMuted} />
+        </Pressable>
+      )}
 
-      <View style={{ minWidth: 0, flexShrink: 1, maxWidth: 240 }}>
+      <View style={{ minWidth: 0, flexShrink: 1, maxWidth: 240, paddingLeft: naCasca ? spacing.sm : 0 }}>
         <Text variant="caption" tone="gold">
           Escudo do mestre
         </Text>
@@ -262,7 +330,7 @@ function BarraDoEscudo({
         </Text>
       </View>
 
-      {abas.length > 1 ? (
+      {abas.length > 1 && !naCasca ? (
         <View
           accessibilityRole="tablist"
           style={{
@@ -295,10 +363,21 @@ function BarraDoEscudo({
               >
                 <Icon name={item.icone} size={18} color={ativa ? colors.onPrimary : colors.textMuted} />
                 <View>
-                  <Text variant="smallStrong" style={{ color: ativa ? colors.onPrimary : colors.text, lineHeight: 18 }}>
+                  <Text
+                    variant="smallStrong"
+                    style={{ color: ativa ? colors.onPrimary : colors.text, lineHeight: 18 }}
+                  >
                     {item.titulo}
                   </Text>
-                  <Text variant="caption" style={{ color: ativa ? colors.onPrimary : colors.textSubtle, fontSize: 10, lineHeight: 13, opacity: ativa ? 0.85 : 1 }}>
+                  <Text
+                    variant="caption"
+                    style={{
+                      color: ativa ? colors.onPrimary : colors.textSubtle,
+                      fontSize: 10,
+                      lineHeight: 13,
+                      opacity: ativa ? 0.85 : 1,
+                    }}
+                  >
                     {item.dica}
                   </Text>
                 </View>
@@ -311,7 +390,10 @@ function BarraDoEscudo({
                     opacity: 0.7,
                   }}
                 >
-                  <Text variant="caption" style={{ color: ativa ? colors.onPrimary : colors.textSubtle, fontSize: 10 }}>
+                  <Text
+                    variant="caption"
+                    style={{ color: ativa ? colors.onPrimary : colors.textSubtle, fontSize: 10 }}
+                  >
                     {item.tecla}
                   </Text>
                 </View>
@@ -336,24 +418,28 @@ function BarraDoEscudo({
           onPress={() => abrirPalco(campaignId)}
         />
       ) : null}
-      <Pressable
-        onPress={() => router.push(`/(app)/campanhas/${campaignId}/anotacoes`)}
-        accessibilityRole="button"
-        accessibilityLabel="Anotações da campanha"
-        style={({ pressed }) => ({
-          padding: spacing.sm,
-          borderRadius: radius.md,
-          backgroundColor: pressed ? colors.surfaceHover : 'transparent',
-        })}
-      >
-        <Icon name="anotacoes" size={20} color={colors.textMuted} />
-      </Pressable>
-      <Button
-        label="Campanha"
-        variant="secondary"
-        size="sm"
-        onPress={() => router.push(`/(app)/campanhas/${campaignId}`)}
-      />
+      {naCasca ? null : (
+        <>
+          <Pressable
+            onPress={() => router.push(`/(app)/campanhas/${campaignId}/anotacoes`)}
+            accessibilityRole="button"
+            accessibilityLabel="Anotações da campanha"
+            style={({ pressed }) => ({
+              padding: spacing.sm,
+              borderRadius: radius.md,
+              backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+            })}
+          >
+            <Icon name="anotacoes" size={20} color={colors.textMuted} />
+          </Pressable>
+          <Button
+            label="Campanha"
+            variant="secondary"
+            size="sm"
+            onPress={() => router.push(`/(app)/campanhas/${campaignId}`)}
+          />
+        </>
+      )}
     </View>
   );
 }
@@ -373,7 +459,9 @@ function NoArNaBarra({ campaignId, onIr }: { campaignId: number; onIr: () => voi
     <Pressable
       onPress={onIr}
       accessibilityRole="button"
-      accessibilityLabel={poster ? `No ar: ${poster.title}. Abrir a mesa de controle` : 'Nada no ar. Abrir a mesa de controle'}
+      accessibilityLabel={
+        poster ? `No ar: ${poster.title}. Abrir a mesa de controle` : 'Nada no ar. Abrir a mesa de controle'
+      }
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',

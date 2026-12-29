@@ -38,14 +38,24 @@ export const spacing = {
  * para as duas peças que continuam sendo alça e não moldura — a alça de arrastar
  * do painel modal e o ponto do indicador de tempo real.
  */
-export const radius = {
-  none: 0,
-  sm: 2,
-  md: 3,
-  lg: 4,
-  xl: 4,
-  pill: 999,
-} as const;
+export type Radius = { none: number; sm: number; md: number; lg: number; xl: number; pill: number };
+
+/** Os raios do tema de origem; é para eles que `aplicarForma()` volta. */
+export const RAIO_PADRAO: Radius = { none: 0, sm: 2, md: 3, lg: 4, xl: 4, pill: 999 };
+
+/**
+ * Objeto vivo, e não constante: cada estilo visual (`styles.ts`) tem os seus
+ * cantos, e o `ThemeProvider` troca os valores aqui antes de desenhar a árvore.
+ * Como todo componente lê `radius.md` na hora de renderizar, e a troca de
+ * estilo re-renderiza quem consome o tema, ninguém precisa receber o raio por
+ * contexto. Quem congelou o valor num `StyleSheet.create` fica com o padrão.
+ */
+export const radius: Radius = { ...RAIO_PADRAO };
+
+/** Troca os cantos em vigor. Chamado pelo `ThemeProvider`, e só por ele. */
+export function aplicarForma(forma: Partial<Radius> | null): void {
+  Object.assign(radius, RAIO_PADRAO, forma ?? {});
+}
 
 /** Espessura dos traços. `hairline` é o filete dourado da placa de título. */
 export const stroke = {

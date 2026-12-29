@@ -113,11 +113,16 @@ function montar(bruta: PaletteData): Palette {
   return { name: $name, scheme: $scheme, ...cores };
 }
 
-export type ThemeName = 'light' | 'dark';
+export type ThemeName = 'light' | 'dark' | 'obsidiana' | 'ardosia' | 'vitral';
 
 export const palettes: Record<ThemeName, Palette> = {
   light: montar(dados.light as PaletteData),
   dark: montar(dados.dark as PaletteData),
+  // As três abaixo pertencem aos estilos visuais de `styles.ts`: não entram
+  // na alternância claro/escuro, e só valem quando o estilo as pede.
+  obsidiana: montar(dados.obsidiana as PaletteData),
+  ardosia: montar(dados.ardosia as PaletteData),
+  vitral: montar(dados.vitral as PaletteData),
 };
 
 /** Ordem em que o seletor alterna os temas. */

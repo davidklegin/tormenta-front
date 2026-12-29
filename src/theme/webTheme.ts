@@ -15,6 +15,9 @@ import type { Palette, ThemeName } from './palettes';
  */
 export const THEME_STORAGE_KEY = 'tormenta20.theme';
 
+/** Estilo visual escolhido no Perfil (`styles.ts`). Guardado ao lado do tema. */
+export const STYLE_STORAGE_KEY = 'tormenta20.style';
+
 const naWeb = Platform.OS === 'web';
 
 /** Aplica o tema ao documento. Idempotente; seguro chamar a cada render. */
@@ -37,28 +40,49 @@ export function applyDocumentTheme(theme: ThemeName, palette: Palette): void {
 }
 
 /**
+ * Carrega as fontes de um estilo visual, na web.
+ *
+ * O tema de origem usa Arial e não pede nada à rede; só quem escolhe um dos
+ * estilos novos paga esta requisição. Uma folha por estilo, criada uma vez —
+ * voltar a um estilo já visitado não baixa nada de novo. Enquanto a fonte não
+ * chega (ou sem rede), o texto sai na pilha de reserva declarada no estilo.
+ */
+export function carregarFontesDoEstilo(id: string, href: string | null): void {
+  if (!naWeb || typeof document === 'undefined' || !href) return;
+
+  const marca = `fontes-${id}`;
+  if (document.getElementById(marca)) return;
+
+  const folha = document.createElement('link');
+  folha.id = marca;
+  folha.rel = 'stylesheet';
+  folha.href = href;
+  document.head.appendChild(folha);
+}
+
+/**
  * Lê a preferência salva de forma síncrona, antes do primeiro render.
  *
  * Síncrona de propósito: é isso que permite o primeiro quadro já sair no tema
  * certo. O `localStorage` pode lançar em janela anônima ou com cookies
  * bloqueados, então a falha vira "sem preferência" em vez de derrubar o app.
  */
-export function readStoredThemeSync(): string | null {
+export function readStoredThemeSync(chave: string = THEME_STORAGE_KEY): string | null {
   if (!naWeb || typeof window === 'undefined') return null;
 
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY);
+    return window.localStorage.getItem(chave);
   } catch {
     return null;
   }
 }
 
 /** Grava a preferência. Silencia falha de armazenamento pelo mesmo motivo. */
-export function writeStoredThemeSync(value: string): void {
+export function writeStoredThemeSync(value: string, chave: string = THEME_STORAGE_KEY): void {
   if (!naWeb || typeof window === 'undefined') return;
 
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, value);
+    window.localStorage.setItem(chave, value);
   } catch {
     // Sem persistência disponível: o tema vale para esta aba e pronto.
   }

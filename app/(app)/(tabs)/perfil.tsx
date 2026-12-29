@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { ApiError, authApi } from '@/api';
-import { Button, Card, Chip, Input, Screen, Text } from '@/components/ui';
+import { Button, Card, Chip, Icon, Input, Screen, Text } from '@/components/ui';
 import { PushNotificationButton } from '@/components/ui/PushNotificationButton';
 import { PageHeader } from '@/components/layout';
 import { closeRealtime } from '@/realtime/useCampaignChannel';
 import { useAuthStore } from '@/store/auth';
 import { useVitalsStore } from '@/store/vitals';
-import { spacing } from '@/theme';
+import { palettes, radius, spacing, stroke, styleOrder, useTheme, visualStyles } from '@/theme';
 
 /** Perfil do jogador e configurações da conta (briefing §1). */
 export default function ProfileScreen() {
@@ -109,6 +109,8 @@ export default function ProfileScreen() {
       ) : null}
 
       <PushNotificationButton />
+
+      <AparenciaCard />
 
       <VitalsMarkerCard />
 
@@ -220,6 +222,111 @@ function VitalsMarkerCard() {
           variant="secondary"
           onPress={oculto ? mostrar : ocultar}
         />
+      </View>
+    </Card>
+  );
+}
+
+/**
+ * O seletor de estilo visual.
+ *
+ * Cinco opções: o aplicativo de sempre (padrão) e os quatro estilos novos.
+ * Cada linha traz uma amostra das cores do próprio estilo — fundo, cartão,
+ * cor principal e destaque —, porque o nome sozinho não diz como ele é. A
+ * troca vale na hora e fica guardada neste aparelho, como o tema claro/escuro:
+ * o notebook do mestre e o celular podem ter estilos diferentes.
+ */
+function AparenciaCard() {
+  const { colors, style, setStyle, preference, setPreference } = useTheme();
+
+  return (
+    <Card title="Aparência" subtitle="O visual do aplicativo neste aparelho">
+      <View accessibilityRole="radiogroup" style={{ gap: spacing.sm }}>
+        {styleOrder.map((id) => {
+          const estilo = visualStyles[id];
+          const ativo = id === style;
+          // O estilo de sempre não tem paleta fixa: a amostra mostra a clara.
+          const amostra = palettes[estilo.tema ?? 'light'];
+
+          return (
+            <Pressable
+              key={id}
+              onPress={() => setStyle(id)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: ativo }}
+              accessibilityLabel={`${estilo.nome}. ${estilo.resumo}`}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+                padding: spacing.md,
+                borderRadius: radius.lg,
+                borderWidth: ativo ? stroke.seal : stroke.hairline,
+                borderColor: ativo ? colors.primary : colors.border,
+                backgroundColor: pressed ? colors.surfaceHover : ativo ? colors.primaryFill : 'transparent',
+              })}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  width: 72,
+                  height: 44,
+                  borderRadius: radius.md,
+                  overflow: 'hidden',
+                  borderWidth: stroke.hairline,
+                  borderColor: colors.borderStrong,
+                }}
+              >
+                <View style={{ flex: 2, backgroundColor: amostra.bg }} />
+                <View style={{ flex: 2, backgroundColor: amostra.surfaceAlt }} />
+                <View style={{ flex: 1, backgroundColor: amostra.primary }} />
+                <View style={{ flex: 1, backgroundColor: amostra.accent }} />
+              </View>
+
+              <View style={{ flex: 1, minWidth: 0, gap: spacing.xxs }}>
+                <Text variant="bodyStrong">
+                  {estilo.nome}
+                  {id === 'atual' ? ' (padrão)' : ''}
+                </Text>
+                <Text variant="small" tone="secondary">
+                  {estilo.resumo}
+                </Text>
+              </View>
+
+              {ativo ? <Icon name="confirmar" size={22} color={colors.primaryInk} /> : null}
+            </Pressable>
+          );
+        })}
+
+        {style === 'atual' ? (
+          <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+            <Text variant="small" tone="secondary">
+              Claro ou escuro
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {(
+                [
+                  ['system', 'Seguir o aparelho'],
+                  ['light', 'Pergaminho'],
+                  ['dark', 'Tempestade Rubra'],
+                ] as const
+              ).map(([valor, rotulo]) => (
+                <Chip
+                  key={valor}
+                  label={rotulo}
+                  tone="primary"
+                  selected={preference === valor}
+                  onPress={() => setPreference(valor)}
+                />
+              ))}
+            </View>
+          </View>
+        ) : (
+          <Text variant="small" tone="muted">
+            No computador, este estilo também muda a navegação dentro da campanha. Para voltar ao visual de
+            sempre, escolha Atual.
+          </Text>
+        )}
       </View>
     </Card>
   );

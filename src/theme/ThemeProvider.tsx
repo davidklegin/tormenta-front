@@ -3,8 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, useColorScheme } from 'react-native';
 import * as SystemUI from 'expo-system-ui';
 import { palettes, type Palette, type ThemeName } from './palettes';
-import { elevation, type Elevation } from './tokens';
-import { applyDocumentTheme, readStoredThemeSync, THEME_STORAGE_KEY, writeStoredThemeSync } from './webTheme';
+import { normalizarEstilo, visualStyles, type StyleDefinition, type VisualStyle } from './styles';
+import { aplicarForma, elevation, type Elevation } from './tokens';
+import {
+  applyDocumentTheme,
+  carregarFontesDoEstilo,
+  readStoredThemeSync,
+  STYLE_STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  writeStoredThemeSync,
+} from './webTheme';
 
 /**
  * Tema do aplicativo.
@@ -44,6 +52,13 @@ export type ThemeContextValue = {
   isDark: boolean;
   /** Preferência já lida do armazenamento. */
   ready: boolean;
+  /** Estilo visual escolhido no Perfil; `atual` é o aplicativo de sempre. */
+  style: VisualStyle;
+  /** A definição do estilo em vigor: letra, cantos, navegação da campanha. */
+  styleDef: StyleDefinition;
+  /** O estilo fixa a paleta? Então o selo claro/escuro não tem o que trocar. */
+  paletaFixa: boolean;
+  setStyle: (style: VisualStyle) => void;
   setPreference: (preference: ThemePreference) => void;
   /** Alterna claro↔escuro, fixando a escolha. */
   toggle: () => void;
@@ -55,14 +70,17 @@ function normalizar(valor: string | null | undefined): ThemePreference | null {
 
 /** Na web dá para saber a preferência salva antes do primeiro render; no resto, não. */
 const PREFERENCIA_INICIAL = normalizar(readStoredThemeSync());
+const ESTILO_INICIAL = normalizarEstilo(readStoredThemeSync(STYLE_STORAGE_KEY));
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const doSistema = useColorScheme();
   const [preference, definirPreferencia] = useState<ThemePreference>(PREFERENCIA_INICIAL ?? 'system');
+  const [style, definirEstilo] = useState<VisualStyle>(ESTILO_INICIAL ?? 'atual');
   const [ready, setReady] = useState(Platform.OS === 'web');
   const primeiraAplicacao = useRef(true);
+  const primeiroEstilo = useRef(true);
 
   // No celular a leitura é assíncrona. Só aqui — na web o valor já entrou no
   // estado inicial, e reler causaria um render a mais sem motivo.
@@ -71,11 +89,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     let ativo = true;
 
-    AsyncStorage.getItem(THEME_STORAGE_KEY)
-      .then((valor) => {
+    AsyncStorage.multiGet([THEME_STORAGE_KEY, STYLE_STORAGE_KEY])
+      .then(([tema, estilo]) => {
         if (!ativo) return;
-        const salva = normalizar(valor);
+        const salva = normalizar(tema?.[1]);
         if (salva) definirPreferencia(salva);
+        const estiloSalvo = normalizarEstilo(estilo?.[1]);
+        if (estiloSalvo) definirEstilo(estiloSalvo);
       })
       .catch(() => {
         // Armazenamento indisponível: segue o aparelho.
@@ -89,9 +109,36 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const theme: ThemeName = preference === 'system' ? (doSistema === 'light' ? 'light' : 'dark') : preference;
+  const styleDef = visualStyles[style];
+
+  // O estilo manda na paleta quando traz uma; só o `atual` deixa a escolha
+  // claro/escuro (e o aparelho) decidirem.
+  const theme: ThemeName =
+    styleDef.tema ?? (preference === 'system' ? (doSistema === 'light' ? 'light' : 'dark') : preference);
 
   const palette = palettes[theme];
+
+  // Os cantos trocam aqui, durante o render e antes dos filhos: `radius` é um
+  // objeto vivo que cada componente lê ao desenhar (ver tokens.ts). Num efeito
+  // seria tarde — a árvore já teria sido desenhada com os cantos antigos.
+  aplicarForma(styleDef.cantos);
+
+  useEffect(() => {
+    carregarFontesDoEstilo(styleDef.id, styleDef.folhaDeFontes);
+  }, [styleDef]);
+
+  useEffect(() => {
+    if (primeiroEstilo.current) {
+      primeiroEstilo.current = false;
+
+      return;
+    }
+
+    writeStoredThemeSync(style, STYLE_STORAGE_KEY);
+    void AsyncStorage.setItem(STYLE_STORAGE_KEY, style).catch(() => {
+      // Sem persistência: vale para esta execução.
+    });
+  }, [style]);
 
   // Mantém o documento e a moldura nativa alinhados com a paleta. A moldura
   // nativa importa no Android: sem ela, o vão sob a barra de gestos pisca na
@@ -120,6 +167,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [preference]);
 
   const setPreference = useCallback((proxima: ThemePreference) => definirPreferencia(proxima), []);
+  const setStyle = useCallback((proximo: VisualStyle) => definirEstilo(proximo), []);
 
   const toggle = useCallback(() => {
     definirPreferencia((atual) => {
@@ -135,12 +183,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       preference,
       colors: palette,
       elevation: elevation(palette),
-      isDark: theme === 'dark',
+      isDark: palette.scheme === 'dark',
       ready,
+      style,
+      styleDef,
+      paletaFixa: styleDef.tema !== null,
+      setStyle,
       setPreference,
       toggle,
     }),
-    [theme, preference, palette, ready, setPreference, toggle]
+    [theme, preference, palette, ready, style, styleDef, setStyle, setPreference, toggle]
   );
 
   return <ThemeContext.Provider value={valor}>{children}</ThemeContext.Provider>;

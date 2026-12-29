@@ -17,7 +17,7 @@ import {
   Sheet,
   Text,
 } from '@/components/ui';
-import { PageHeader } from '@/components/layout';
+import { CampaignChrome, PageHeader } from '@/components/layout';
 import { NoteReader } from '@/components/campaign/NoteReader';
 import {
   AttachmentStrip,
@@ -38,7 +38,21 @@ const CATEGORIES = Object.entries(NOTE_CATEGORY_LABELS) as [NoteCategory, string
  * Todos os membros veem as mesmas notas; o mestre pode marcar uma como privada.
  * Mudanças feitas por outros aparecem sozinhas, pelo canal da campanha.
  */
+/**
+ * A rota só embrulha a tela na casca da campanha, que no estilo padrão e no
+ * celular devolve o conteúdo intacto (ver `CampaignChrome`).
+ */
 export default function CampaignNotesScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  return (
+    <CampaignChrome campaignId={Number(id)} ativa="anotacoes">
+      <CampaignNotesConteudo />
+    </CampaignChrome>
+  );
+}
+
+function CampaignNotesConteudo() {
   const { colors } = useTheme();
 
   const params = useLocalSearchParams<{ id: string }>();
