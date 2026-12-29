@@ -67,6 +67,8 @@ const GLYPHS = {
   arquivoTexto: 'file-document-outline',
   arquivoCompactado: 'folder-zip-outline',
   arquivoDocumento: 'file-document-multiple-outline',
+  pasta: 'folder-outline',
+  novaPasta: 'folder-plus-outline',
   anexar: 'paperclip',
   baixar: 'download-outline',
 

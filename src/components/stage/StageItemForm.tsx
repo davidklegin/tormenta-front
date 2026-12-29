@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { stageApi } from '@/api';
-import type { NoteAttachment, StageFact, StageItem, StageItemKind } from '@/api/types';
+import type { NoteAttachment, StageFact, StageFolder, StageItem, StageItemKind } from '@/api/types';
 import { Button, Input, Select, Sheet, Text } from '@/components/ui';
 import { NoteAttachments, buildAttachmentForm, type PendingAttachment } from '@/components/files';
 import { stageKeys, useStageItemMutations } from '@/hooks/useStage';
@@ -16,6 +16,24 @@ export const STAGE_ITEM_KINDS: { value: StageItemKind; label: string }[] = [
   { value: 'handout', label: 'Documento' },
   { value: 'text', label: 'Texto' },
 ];
+
+/** A raiz do acervo no seletor de pasta: o Select não guarda `null` como valor. */
+const SEM_PASTA = 'raiz';
+
+/** "01 - Hospedaria › Reservadas": o caminho inteiro, para pastas de mesmo nome não se confundirem. */
+export function caminhoDaPasta(pastas: StageFolder[], id: number | null): string {
+  const nomes: string[] = [];
+  let atual = pastas.find((pasta) => pasta.id === id);
+
+  // O limite é só para um dado torto não prender a tela num laço.
+  for (let i = 0; atual && i < 50; i++) {
+    nomes.unshift(atual.name);
+    const mae = atual.parent_id;
+    atual = pastas.find((pasta) => pasta.id === mae);
+  }
+
+  return nomes.join(' › ');
+}
 
 /**
  * Cadastro de uma peça do acervo.
@@ -31,17 +49,24 @@ export function StageItemForm({
   campaignId,
   item,
   defaultKind = 'npc',
+  folders = [],
+  defaultFolderId = null,
 }: {
   visible: boolean;
   onClose: () => void;
   campaignId: number;
   item: StageItem | null;
   defaultKind?: StageItemKind;
+  /** As pastas do acervo, para escolher onde a peça fica. */
+  folders?: StageFolder[];
+  /** Peça nova nasce na pasta que o mestre está olhando. */
+  defaultFolderId?: number | null;
 }) {
   const { create, update } = useStageItemMutations(campaignId);
   const queryClient = useQueryClient();
 
   const [kind, setKind] = useState<StageItemKind>(item?.kind ?? defaultKind);
+  const [folderId, setFolderId] = useState<number | null>(item ? item.folder_id : defaultFolderId);
   const [title, setTitle] = useState(item?.title ?? '');
   const [subtitle, setSubtitle] = useState(item?.subtitle ?? '');
   const [body, setBody] = useState(item?.body ?? '');
@@ -81,6 +106,7 @@ export function StageItemForm({
   async function salvar() {
     const payload = {
       kind,
+      folder_id: folderId,
       title: title.trim(),
       subtitle: subtitle.trim() || null,
       body: body.trim() || null,
@@ -150,6 +176,20 @@ export function StageItemForm({
         onChange={(valor) => setKind((valor as StageItemKind) ?? 'npc')}
         searchable={false}
       />
+
+      {folders.length > 0 ? (
+        <Select
+          label="Pasta"
+          value={folderId === null ? SEM_PASTA : String(folderId)}
+          options={[
+            { value: SEM_PASTA, label: 'Acervo (fora de pasta)' },
+            ...folders
+              .map((pasta) => ({ value: String(pasta.id), label: caminhoDaPasta(folders, pasta.id) }))
+              .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true })),
+          ]}
+          onChange={(valor) => setFolderId(!valor || valor === SEM_PASTA ? null : Number(valor))}
+        />
+      ) : null}
 
       <Input label="Título" value={title} onChangeText={setTitle} placeholder="Gorack Misuk" />
 

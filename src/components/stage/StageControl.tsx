@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import type { NoteAttachment, StageItem, StageItemKind, StagePoster, StageSource, StageState } from '@/api/types';
+import type { NoteAttachment, StageFolder, StageItem, StageItemKind, StagePoster, StageSource, StageState } from '@/api/types';
 import {
   Button,
   Card,
@@ -12,6 +12,7 @@ import {
   Input,
   Loading,
   SegmentedControl,
+  Sheet,
   Text,
   Toast,
   Tooltip,
@@ -23,13 +24,20 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { usePowerCatalog } from '@/hooks/usePowerCatalog';
 import { useReference } from '@/hooks/useReference';
 import { useSpellCatalog } from '@/hooks/useSpellCatalog';
-import { useStage, useStageControls, useStageItemMutations, useStageItems } from '@/hooks/useStage';
+import {
+  useStage,
+  useStageControls,
+  useStageFolderMutations,
+  useStageFolders,
+  useStageItemMutations,
+  useStageItems,
+} from '@/hooks/useStage';
 import { radius, spacing, stroke, useResponsive, useTheme } from '@/theme';
 import { iconeDoAnexo } from '@/utils/arquivo';
 import { contemTermo, normalizar } from '@/utils/texto';
 import { Regiao } from '@/components/campaign/MasterDashboardPanel';
 import { CharacterSheetModal } from '@/components/character/CharacterSheetModal';
-import { StageItemForm } from './StageItemForm';
+import { StageItemForm, caminhoDaPasta } from './StageItemForm';
 import { StagePosterView } from './StagePosterView';
 
 type Fonte = 'acervo' | 'texto' | 'magias' | 'poderes' | 'itens' | 'fichas';
@@ -600,7 +608,27 @@ function FonteAcervo({
     kind: kind === 'todos' ? undefined : (kind as StageItemKind),
   });
 
-  const lista = itens.data ?? [];
+  const pastasQuery = useStageFolders(campaignId);
+  const pastas = pastasQuery.data ?? [];
+
+  // Onde o mestre está na árvore. Uma pasta apagada (por ele ou em outra aba)
+  // deixa de existir na lista, e a tela volta sozinha para a raiz.
+  const [pastaAberta, setPastaAberta] = useState<number | null>(null);
+  const pastaAtual = pastas.find((pasta) => pasta.id === pastaAberta) ?? null;
+  const pastaAtualId = pastaAtual?.id ?? null;
+
+  const [formDaPasta, setFormDaPasta] = useState<'nova' | 'renomear' | null>(null);
+
+  const todas = itens.data ?? [];
+  const buscando = termo !== '';
+  // A busca atravessa as pastas: quem procura "Dora" não sabe (nem deveria
+  // precisar saber) em que lugar da aventura ela foi guardada.
+  const lista = buscando ? todas : todas.filter((peca) => (peca.folder_id ?? null) === pastaAtualId);
+  const subpastas = buscando
+    ? []
+    : pastas
+        .filter((pasta) => pasta.parent_id === pastaAtualId)
+        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
   const filtrando = termo !== '' || kind !== 'todos';
 
   const abrirNova = () => {
@@ -670,9 +698,29 @@ function FonteAcervo({
         <SegmentedControl scrollable value={kind} onChange={setKind} segments={TIPOS} />
       )}
 
+      <TrilhaDePastas
+        campaignId={campaignId}
+        pastas={pastas}
+        atual={pastaAtual}
+        buscando={buscando}
+        onAbrir={setPastaAberta}
+        onNova={() => setFormDaPasta('nova')}
+        onRenomear={() => setFormDaPasta('renomear')}
+      />
+
+      {subpastas.map((pasta) => (
+        <LinhaDePasta
+          key={pasta.id}
+          pasta={pasta}
+          subpastas={pastas.filter((outra) => outra.parent_id === pasta.id).length}
+          pecas={pecasNaArvore(pastas, pasta.id)}
+          onPress={() => setPastaAberta(pasta.id)}
+        />
+      ))}
+
       {itens.isLoading ? (
         <Loading inline label="Abrindo o acervo…" />
-      ) : lista.length === 0 && filtrando ? (
+      ) : lista.length === 0 && subpastas.length > 0 && !filtrando ? null : lista.length === 0 && filtrando ? (
         /* Acervo cheio e busca sem resposta não é "acervo vazio": dizer isso
            mandaria o mestre cadastrar de novo o NPC que ele já tem. */
         <EmptyState
@@ -681,10 +729,20 @@ function FonteAcervo({
           description={
             termo
               ? `Nenhuma peça do acervo combina com “${termo}”${kind === 'todos' ? '' : ' neste tipo'}.`
-              : 'Nenhuma peça deste tipo no acervo.'
+              : pastaAtual
+                ? 'Nenhuma peça deste tipo nesta pasta.'
+                : 'Nenhuma peça deste tipo fora das pastas.'
           }
           actionLabel="Limpar busca"
           onAction={limparFiltros}
+        />
+      ) : lista.length === 0 && pastaAtual ? (
+        <EmptyState
+          icon="pasta"
+          title="Pasta vazia"
+          description="Cadastre uma peça aqui, ou mova uma que já existe: edite a peça e escolha esta pasta."
+          actionLabel="Nova peça nesta pasta"
+          onAction={abrirNova}
         />
       ) : lista.length === 0 ? (
         <EmptyState
@@ -698,39 +756,327 @@ function FonteAcervo({
         <>
           <Text variant="caption" tone="muted">
             {lista.length === 1 ? '1 peça' : `${lista.length} peças`}
-            {filtrando ? ' encontradas' : ' no acervo'}
+            {filtrando ? (lista.length === 1 ? ' encontrada' : ' encontradas') : pastaAtual ? ' nesta pasta' : pastas.length > 0 ? ' fora das pastas' : ' no acervo'}
             {itens.isFetching ? ' · atualizando…' : ''}
           </Text>
 
           {lista.map((peca) => (
-            <PecaDoAcervo
-              compacta={compacta}
-              key={peca.id}
-              campaignId={campaignId}
-              peca={peca}
-              stage={stage}
-              onExibir={onExibir}
-              estaEnviando={estaEnviando}
-              onEditar={() => {
-                setEditando(peca);
-                setFormOpen(true);
-              }}
-            />
+            <View key={peca.id}>
+              {/* Na busca as peças vêm de todas as pastas: dizer de onde, e
+                  deixar ir até lá com um toque. */}
+              {buscando && peca.folder_id ? (
+                <Pressable
+                  onPress={() => {
+                    setPastaAberta(peca.folder_id);
+                    setQ('');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir a pasta ${caminhoDaPasta(pastas, peca.folder_id)}`}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingTop: spacing.xs }}
+                >
+                  <Icon name="pasta" size={12} color={colors.textSubtle} />
+                  <Text variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {caminhoDaPasta(pastas, peca.folder_id)}
+                  </Text>
+                </Pressable>
+              ) : null}
+              <PecaDoAcervo
+                compacta={compacta}
+                campaignId={campaignId}
+                peca={peca}
+                stage={stage}
+                onExibir={onExibir}
+                estaEnviando={estaEnviando}
+                onEditar={() => {
+                  setEditando(peca);
+                  setFormOpen(true);
+                }}
+              />
+            </View>
           ))}
         </>
       )}
 
       <StageItemForm
-        key={editando?.id ?? `nova-${kind}`}
+        key={editando?.id ?? `nova-${kind}-${pastaAtualId ?? 'raiz'}`}
         visible={formOpen}
         onClose={() => setFormOpen(false)}
         campaignId={campaignId}
         /* A versão recém-carregada, e não a que abriu o formulário: anexar um
            arquivo recarrega a lista, e é dali que sai a tira de anexos. */
-        item={editando ? (lista.find((item) => item.id === editando.id) ?? editando) : null}
+        item={editando ? (todas.find((item) => item.id === editando.id) ?? editando) : null}
         defaultKind={kind === 'todos' ? 'npc' : (kind as StageItemKind)}
+        folders={pastas}
+        defaultFolderId={pastaAtualId}
+      />
+
+      <FormDaPasta
+        key={`${formDaPasta}-${pastaAtualId ?? 'raiz'}`}
+        campaignId={campaignId}
+        modo={formDaPasta}
+        atual={pastaAtual}
+        onClose={() => setFormDaPasta(null)}
       />
     </View>
+  );
+}
+
+/**
+ * Onde o mestre está no acervo, e o caminho de volta.
+ *
+ * Cada nível da trilha é um botão: de "Capela › Reservadas" para a raiz é um
+ * toque, e não dois "voltar". As ações da pasta aberta moram aqui porque é
+ * aqui que o nome dela está escrito.
+ */
+function TrilhaDePastas({
+  campaignId,
+  pastas,
+  atual,
+  buscando,
+  onAbrir,
+  onNova,
+  onRenomear,
+}: {
+  campaignId: number;
+  pastas: StageFolder[];
+  atual: StageFolder | null;
+  buscando: boolean;
+  onAbrir: (id: number | null) => void;
+  onNova: () => void;
+  onRenomear: () => void;
+}) {
+  const { colors } = useTheme();
+  const { remove } = useStageFolderMutations(campaignId);
+  const [confirmando, setConfirmando] = useState(false);
+
+  const trilha: StageFolder[] = [];
+  for (let no: StageFolder | undefined = atual ?? undefined, i = 0; no && i < 50; i++) {
+    trilha.unshift(no);
+    const mae = no.parent_id;
+    no = pastas.find((pasta) => pasta.id === mae);
+  }
+
+  if (buscando) {
+    return pastas.length > 0 ? (
+      <Text variant="caption" tone="muted">
+        Buscando em todas as pastas
+      </Text>
+    ) : null;
+  }
+
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm }}>
+        <Pressable
+          onPress={() => onAbrir(null)}
+          disabled={!atual}
+          accessibilityRole="button"
+          accessibilityLabel="Voltar à raiz do acervo"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs }}
+        >
+          <Icon name="pasta" size={16} color={atual ? colors.primaryInk : colors.textMuted} />
+          <Text variant="smallStrong" style={{ color: atual ? colors.primaryInk : colors.text }}>
+            Acervo
+          </Text>
+        </Pressable>
+
+        {trilha.map((pasta, indice) => {
+          const ultima = indice === trilha.length - 1;
+
+          return (
+            <View key={pasta.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 1 }}>
+              <Text variant="small" tone="muted">
+                ›
+              </Text>
+              <Pressable
+                onPress={() => onAbrir(pasta.id)}
+                disabled={ultima}
+                accessibilityRole="button"
+                accessibilityLabel={`Abrir a pasta ${pasta.name}`}
+                style={{ paddingVertical: spacing.xs, flexShrink: 1 }}
+              >
+                <Text
+                  variant="smallStrong"
+                  numberOfLines={1}
+                  style={{ color: ultima ? colors.text : colors.primaryInk }}
+                >
+                  {pasta.name}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+
+        <View style={{ flex: 1, minWidth: spacing.md }} />
+
+        {confirmando && atual ? (
+          <>
+            <Text variant="small" tone="muted">
+              Excluir a pasta? As peças sobem um nível.
+            </Text>
+            <Acao
+              label="sim, excluir"
+              tom={colors.dangerInk}
+              carregando={remove.isPending}
+              onPress={() =>
+                remove.mutate(atual.id, {
+                  onSuccess: () => {
+                    setConfirmando(false);
+                    onAbrir(atual.parent_id);
+                  },
+                })
+              }
+            />
+            <Acao label="cancelar" onPress={() => setConfirmando(false)} />
+          </>
+        ) : (
+          <>
+            {atual ? <Acao label="renomear" icone="editar" onPress={onRenomear} /> : null}
+            {atual ? (
+              <Acao label="excluir pasta" icone="excluir" tom={colors.textSubtle} onPress={() => setConfirmando(true)} />
+            ) : null}
+            <Acao label="nova pasta" icone="novaPasta" tom={colors.primaryInk} onPress={onNova} />
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Quantas peças há na pasta, contando as subpastas.
+ *
+ * Só as diretas faria "Praça dos Relógios" dizer "0 peças" com tudo o que ela
+ * tem guardado em "Reservadas" — e pasta que parece vazia ninguém abre.
+ */
+function pecasNaArvore(pastas: StageFolder[], id: number, nivel = 0): number {
+  const propria = pastas.find((pasta) => pasta.id === id)?.items_count ?? 0;
+
+  if (nivel > 20) return propria;
+
+  return pastas
+    .filter((pasta) => pasta.parent_id === id)
+    .reduce((soma, filha) => soma + pecasNaArvore(pastas, filha.id, nivel + 1), propria);
+}
+
+function LinhaDePasta({
+  pasta,
+  subpastas,
+  pecas,
+  onPress,
+}: {
+  pasta: StageFolder;
+  subpastas: number;
+  /** Total de peças, subpastas incluídas. */
+  pecas: number;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+
+  const partes = [
+    pecas === 1 ? '1 peça' : `${pecas} peças`,
+    subpastas === 0 ? null : subpastas === 1 ? '1 pasta' : `${subpastas} pastas`,
+  ].filter(Boolean);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Abrir a pasta ${pasta.name}`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+        paddingVertical: spacing.sm + 2,
+        paddingHorizontal: spacing.md,
+        borderRadius: radius.md,
+        borderWidth: stroke.hairline,
+        borderColor: colors.border,
+        backgroundColor: pressed ? colors.surfaceHover : colors.surfaceAlt,
+      })}
+    >
+      <Icon name="pasta" size={22} color={colors.primaryInk} />
+      <Text variant="smallStrong" numberOfLines={1} style={{ flex: 1 }}>
+        {pasta.name}
+      </Text>
+      <Text variant="caption" tone="muted">
+        {partes.join(' · ')}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Criar uma pasta dentro da que está aberta, ou trocar o nome dela. */
+function FormDaPasta({
+  campaignId,
+  modo,
+  atual,
+  onClose,
+}: {
+  campaignId: number;
+  modo: 'nova' | 'renomear' | null;
+  atual: StageFolder | null;
+  onClose: () => void;
+}) {
+  const { create, update } = useStageFolderMutations(campaignId);
+  const [nome, setNome] = useState(modo === 'renomear' ? (atual?.name ?? '') : '');
+  const [erro, setErro] = useState<string | null>(null);
+
+  const salvar = () => {
+    const limpo = nome.trim();
+
+    if (limpo === '') {
+      setErro('Dê um nome à pasta.');
+
+      return;
+    }
+
+    const opcoes = {
+      onSuccess: onClose,
+      // O servidor recusa nome repetido no mesmo lugar, e é dele a frase.
+      onError: (falha: unknown) =>
+        setErro(falha instanceof Error && falha.message ? falha.message : 'Não foi possível salvar a pasta.'),
+    };
+
+    if (modo === 'renomear' && atual) {
+      update.mutate({ id: atual.id, name: limpo }, opcoes);
+    } else {
+      create.mutate({ name: limpo, parent_id: atual?.id ?? null }, opcoes);
+    }
+  };
+
+  return (
+    <Sheet
+      visible={modo !== null}
+      onClose={onClose}
+      title={modo === 'renomear' ? 'Renomear pasta' : 'Nova pasta'}
+      subtitle={
+        modo === 'renomear'
+          ? undefined
+          : atual
+            ? `Dentro de “${atual.name}”`
+            : 'Na raiz do acervo — só você vê as pastas'
+      }
+      footer={
+        <>
+          <Button label="Cancelar" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
+          <Button label="Salvar" onPress={salvar} loading={create.isPending || update.isPending} style={{ flex: 1 }} />
+        </>
+      }
+    >
+      <Input
+        label="Nome da pasta"
+        value={nome}
+        onChangeText={(texto) => {
+          setNome(texto);
+          setErro(null);
+        }}
+        placeholder="01 - Hospedaria"
+        error={erro ?? undefined}
+        autoFocus
+        onSubmitEditing={salvar}
+      />
+    </Sheet>
   );
 }
 

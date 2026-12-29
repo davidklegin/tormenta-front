@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { stageApi } from '@/api';
-import type { StageItem, StageItemKind, StageShowPayload, StageState } from '@/api/types';
+import type { StageFolder, StageItem, StageItemKind, StageShowPayload, StageState } from '@/api/types';
 import { useSessionStore } from '@/store/session';
 import { campaignKeys } from './useCampaigns';
 
 export const stageKeys = {
   state: (campaignId: number) => ['stage', campaignId] as const,
   items: (campaignId: number) => ['stage-items', campaignId] as const,
+  folders: (campaignId: number) => ['stage-folders', campaignId] as const,
 };
 
 /**
@@ -45,10 +46,50 @@ export function useStageItems(
   });
 }
 
+/** As pastas do acervo, numa lista plana — a tela monta a árvore. */
+export function useStageFolders(campaignId: number | null | undefined, enabled = true) {
+  return useQuery<StageFolder[]>({
+    queryKey: stageKeys.folders(campaignId ?? 0),
+    queryFn: () => stageApi.folders(campaignId as number),
+    enabled: Boolean(campaignId) && enabled,
+  });
+}
+
+export function useStageFolderMutations(campaignId: number) {
+  const queryClient = useQueryClient();
+  // Apagar uma pasta muda o `folder_id` das peças que estavam nela: as duas
+  // listas envelhecem juntas.
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: stageKeys.folders(campaignId) });
+    void queryClient.invalidateQueries({ queryKey: stageKeys.items(campaignId) });
+  };
+
+  const create = useMutation({
+    mutationFn: (payload: { name: string; parent_id: number | null }) =>
+      stageApi.createFolder(campaignId, payload),
+    onSuccess: invalidate,
+  });
+
+  const update = useMutation({
+    mutationFn: ({ id, ...payload }: { id: number; name?: string; parent_id?: number | null }) =>
+      stageApi.updateFolder(campaignId, id, payload),
+    onSuccess: invalidate,
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: number) => stageApi.removeFolder(campaignId, id),
+    onSuccess: invalidate,
+  });
+
+  return { create, update, remove };
+}
+
 export function useStageItemMutations(campaignId: number) {
   const queryClient = useQueryClient();
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: stageKeys.items(campaignId) });
+    // A contagem de peças de cada pasta sai da lista de pastas.
+    void queryClient.invalidateQueries({ queryKey: stageKeys.folders(campaignId) });
   };
 
   const create = useMutation({

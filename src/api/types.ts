@@ -1193,9 +1193,24 @@ export type StageFact = { label: string; value: string };
  * Só o MASTER recebe este objeto — inclusive `secret_notes`, que existe
  * justamente para não ir ao palco.
  */
+/**
+ * Pasta do acervo do mestre. A lista vem plana; a árvore sai do `parent_id`.
+ * `items_count` conta só as peças diretamente dentro dela.
+ */
+export type StageFolder = {
+  id: number;
+  campaign_id: number;
+  parent_id: number | null;
+  name: string;
+  sort_order: number;
+  items_count: number;
+};
+
 export type StageItem = {
   id: number;
   campaign_id: number;
+  /** Pasta do acervo em que a peça está — null na raiz. */
+  folder_id: number | null;
   kind: StageItemKind;
   kind_label: string;
   title: string;

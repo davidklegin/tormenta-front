@@ -3,6 +3,7 @@ import type {
   CampaignNote,
   Envelope,
   NoteAttachment,
+  StageFolder,
   StageItem,
   StageItemKind,
   StageState,
@@ -28,6 +29,25 @@ export const stageApi = {
     apiRequest<Envelope<StageItem[]>>(`/campaigns/${campaignId}/stage-items`, { query: filters }).then(
       (r) => r.data
     ),
+
+  // Pastas: só organização. Apagar uma devolve o conteúdo ao nível de cima.
+  folders: (campaignId: number) =>
+    apiRequest<Envelope<StageFolder[]>>(`/campaigns/${campaignId}/stage-folders`).then((r) => r.data),
+
+  createFolder: (campaignId: number, payload: { name: string; parent_id: number | null }) =>
+    apiRequest<Envelope<StageFolder>>(`/campaigns/${campaignId}/stage-folders`, {
+      method: 'POST',
+      body: payload,
+    }).then((r) => r.data),
+
+  updateFolder: (campaignId: number, folderId: number, payload: { name?: string; parent_id?: number | null }) =>
+    apiRequest<Envelope<StageFolder>>(`/campaigns/${campaignId}/stage-folders/${folderId}`, {
+      method: 'PUT',
+      body: payload,
+    }).then((r) => r.data),
+
+  removeFolder: (campaignId: number, folderId: number) =>
+    apiRequest<{ message: string }>(`/campaigns/${campaignId}/stage-folders/${folderId}`, { method: 'DELETE' }),
 
   createItem: (campaignId: number, payload: Record<string, unknown>) =>
     apiRequest<Envelope<StageItem>>(`/campaigns/${campaignId}/stage-items`, {
